@@ -1,0 +1,14 @@
+# SignalDesk AI
+
+> Evidence-linked incident investigation for engineering teams.
+
+SignalDesk AI is a hackathon prototype for collecting incident context, correlating submitted logs with reviewed runbooks, and producing a cited investigation report. It includes a deterministic demo mode and an optional server-side model provider integration.
+
+Demo results are synthetic rules output, not a model diagnosis or a verified root cause. The prototype does not execute remediation actions. Human review is required before any operational change.
+
+## Pages
+
+- [Product overview](/): Product explanation and demo flow.
+- [Workspace](/app): Command center and investigation workflow.
+- [Knowledge base](/app/knowledge): Reviewed sample runbooks.
+- [Settings](/app/settings): Local capability and provider setup status.

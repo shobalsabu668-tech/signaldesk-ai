@@ -1,0 +1,28 @@
+{
+  "name": "SignalDesk Evidence Constellation",
+  "version": 1,
+  "colors": {
+    "canvas": "#0b0e10",
+    "canvasRaised": "#101417",
+    "surface": "#14191d",
+    "surfaceStrong": "#191f24",
+    "text": "#edf2f1",
+    "muted": "#8c999d",
+    "quiet": "#5e6a6e",
+    "line": "rgba(209,220,225,0.10)",
+    "verified": "#a8e2c5",
+    "navigation": "#8cb9d4",
+    "review": "#e5b56e",
+    "critical": "#ee817a"
+  },
+  "typography": {
+    "ui": "Segoe UI, Inter, ui-sans-serif, system-ui, sans-serif",
+    "mono": "Cascadia Code, SFMono-Regular, Consolas, monospace",
+    "displayTracking": "-0.055em",
+    "bodyLineHeight": 1.65
+  },
+  "spacing": { "base": 4, "scale": [4, 8, 12, 16, 24, 32, 48, 64, 96] },
+  "radii": { "control": 6, "panel": 8, "pill": 999 },
+  "breakpoints": { "mobile": 375, "tablet": 768, "desktop": 1440 },
+  "motion": { "microseconds": 180, "reducedMotion": "Disable nonessential transitions and never animate the topology continuously." }
+}

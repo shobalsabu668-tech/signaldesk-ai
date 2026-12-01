@@ -1,0 +1,78 @@
+{
+  "contract": "../FRONTEND_SIMPLIFICATION.md",
+  "targetViewports": [
+    "375x812",
+    "1440x900"
+  ],
+  "accessibility": {
+    "status": "pass",
+    "evidence": "The incident prompt has a visible accessible name and privacy description. Keyboard Tab moved from the textarea to the Continue button with a visible focus style; its hit area measured 46px high. Mobile navigation links wrap into visible rows and have 40px minimum height."
+  },
+  "responsive": {
+    "status": "pass",
+    "evidence": "Rendered the landing, workspace home, and sample intake at 375x812 and 1440x900. At 375px the document width matched the viewport, the mobile navigation showed all links in two rows, and the intake controls fit within the page."
+  },
+  "contentStates": {
+    "loading": {
+      "status": "pass",
+      "evidence": "Delayed the recent-list load in an isolated browser context. Its skeleton appeared while the incident prompt remained usable."
+    },
+    "empty": {
+      "status": "pass",
+      "evidence": "An isolated browser context showed No investigations yet and kept the prompt and sample incident action available. See workspace-empty-desktop-1440x900.jpg."
+    },
+    "error": {
+      "status": "pass",
+      "evidence": "Simulated blocked session storage in an isolated browser context. The page kept the typed incident description and announced a clear manual recovery path."
+    },
+    "partial": {
+      "status": "not-applicable",
+      "reason": "This start page displays one complete local recent-investigations list. Partial remote reports are not composed or shown on this screen."
+    },
+    "success": {
+      "status": "pass",
+      "evidence": "Submitting the workspace prompt opened the intake form with the description preserved and a suggested title filled in. Sample data also opened the optional details section."
+    },
+    "permission": {
+      "status": "not-applicable",
+      "reason": "The start page has no permission-gated content. Sign-in and workspace access remain on the existing auth route."
+    }
+  },
+  "renderedEvidence": [
+    {
+      "viewport": "1440x900",
+      "artifact": "workspace-empty-desktop-1440x900.jpg",
+      "observation": "Empty workspace with a centered incident prompt, clear sample action, and next-step explanation."
+    },
+    {
+      "viewport": "1440x900",
+      "artifact": "workspace-recent-desktop-1440x900.jpg",
+      "observation": "Workspace with recent investigations below the prompt and simplified left navigation."
+    },
+    {
+      "viewport": "375x812",
+      "artifact": "workspace-recent-mobile-375x812.jpg",
+      "observation": "Mobile workspace with two-row navigation, a fitted prompt composer, and no horizontal overflow."
+    },
+    {
+      "viewport": "1440x900",
+      "artifact": "intake-sample-desktop-1440x900.jpg",
+      "observation": "Sample intake with the incident description first and optional details grouped in a disclosure."
+    },
+    {
+      "viewport": "375x812",
+      "artifact": "intake-sample-mobile-375x812.jpg",
+      "observation": "Sample intake on mobile; controls fit the viewport and optional details remain reachable."
+    },
+    {
+      "viewport": "1440x900",
+      "artifact": "landing-desktop-1440x900.jpg",
+      "observation": "Landing page with plain-language headline and two clear entry actions."
+    },
+    {
+      "viewport": "375x812",
+      "artifact": "landing-mobile-375x812.jpg",
+      "observation": "Mobile landing headline wraps cleanly and the entry actions fit the viewport."
+    }
+  ]
+}
