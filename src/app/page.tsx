@@ -1,6 +1,5 @@
 import Link from "next/link";
 import {
-  ArrowDown,
   ArrowRight,
   ArrowUpRight,
   Check,
@@ -31,16 +30,6 @@ const edges = [
   { source: "runbook", target: "checkout" },
 ];
 
-const roles = [
-  ["01", "Intake", "Normalize signals"],
-  ["02", "Impact", "Scope the blast radius"],
-  ["03", "Diagnosis", "Rank likely causes"],
-  ["04", "Knowledge", "Find relevant runbooks"],
-  ["05", "Resolution", "Plan safe next steps"],
-  ["06", "Review", "Challenge unsupported claims"],
-  ["07", "Report", "Make the record usable"],
-];
-
 export default function Home() {
   return (
     <main className="overflow-hidden bg-[#0b0e10]">
@@ -55,7 +44,7 @@ export default function Home() {
           </Link>
 
           <div className="hidden items-center gap-8 text-[12px] text-[#98a4a6] md:flex">
-            <a className="text-link" href="#workflow">How it works</a>
+            <a className="text-link" href="#workflow">How to use</a>
             <a className="text-link" href="#evidence">Evidence</a>
             <a className="text-link" href="#safety">Safety</a>
           </div>
@@ -80,19 +69,19 @@ export default function Home() {
             <span className="text-[#a8e2c5]">See the evidence.</span>
           </h1>
           <p className="mt-7 max-w-[495px] text-[15px] leading-7 text-[#9aa7a8] md:text-[16px]">
-            Describe the issue and share logs. SignalDesk checks runbooks and shows the sources behind its report. Your team decides what to do next.
+            Describe what happened. SignalDesk checks available logs and runbooks, then prepares cited findings and safe next steps for your team to review.
           </p>
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link href="/app" className="button-primary" data-cursor="magnetic" data-cursor-label="OPEN">
+            <Link href="/app" className="button-primary" data-cursor="magnetic" data-cursor-label="START">
               Start an investigation <ArrowRight size={15} aria-hidden="true" />
             </Link>
             <Link href="/app/new?demo=database&run=1" className="button-secondary" data-cursor="button" data-cursor-label="DEMO">
-              Run guided sample <ArrowUpRight size={14} aria-hidden="true" />
+              Run guided demo <ArrowUpRight size={14} aria-hidden="true" />
             </Link>
           </div>
           <p className="mt-3 max-w-[480px] text-[12px] leading-5 text-[#9aa7a8]">
-            The sample uses synthetic data in deterministic demo mode. No model call or system changes.
+            The demo uses synthetic data. No model call or system changes.
           </p>
 
           <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 text-[12px] text-[#9aa7a8]">
@@ -102,7 +91,7 @@ export default function Home() {
         </div>
 
         <figure className="relative mx-auto w-full max-w-[630px]">
-          <div data-cursor="view" data-cursor-label="INSPECT" className="topology-frame relative aspect-square min-h-0 w-full overflow-hidden rounded-full border border-white/[.055] bg-[radial-gradient(circle_at_50%_48%,rgba(31,54,48,.27),rgba(14,19,20,.08)_47%,transparent_72%)] lg:min-h-[540px]">
+          <div data-cursor="view" data-cursor-label="VIEW" className="topology-frame relative aspect-square min-h-0 w-full overflow-hidden rounded-full border border-white/[.055] bg-[radial-gradient(circle_at_50%_48%,rgba(31,54,48,.27),rgba(14,19,20,.08)_47%,transparent_72%)] lg:min-h-[540px]">
             <span className="topology-orbit inset-[12%_9%]" />
             <span className="topology-orbit inset-[22%_16%] rotate-[32deg] opacity-60" />
             <div className="absolute inset-0 opacity-[.11]" aria-hidden="true" style={{ backgroundImage: "radial-gradient(rgba(202,220,215,.8) .7px, transparent .7px)", backgroundSize: "22px 22px", maskImage: "radial-gradient(circle, black, transparent 73%)" }} />
@@ -139,24 +128,30 @@ export default function Home() {
 
       <div className="mx-auto max-w-[1280px] px-5 md:px-8"><div className="hero-rule" /></div>
 
-      <section id="workflow" className="mx-auto max-w-[1280px] px-5 py-20 md:px-8 md:py-28">
-        <div className="grid gap-8 md:grid-cols-[.72fr_1.28fr] md:gap-20">
-          <div>
-            <p className="eyebrow">How it works</p>
-            <h2 className="mt-4 max-w-[400px] text-[clamp(2rem,4vw,3.2rem)] font-medium leading-[1.04] tracking-[-.055em]">A clear report, built step by step.</h2>
-            <p className="mt-5 max-w-[390px] text-[13px] leading-6 text-[#8b989b]">SignalDesk collects details, checks possible causes against available guidance, and reviews the draft before it reaches your team.</p>
-            <a href="#evidence" className="mt-6 inline-flex items-center gap-2 text-[12px] font-medium text-[#c0d0ca] transition hover:text-[#a8e2c5]">See how findings are checked <ArrowDown size={14} aria-hidden="true" /></a>
+      <section id="workflow" className="mx-auto max-w-[1280px] px-5 py-16 md:px-8 md:py-20">
+        <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div className="max-w-2xl">
+            <p className="eyebrow">How to use SignalDesk</p>
+            <h2 className="mt-4 text-[clamp(2rem,4vw,3.2rem)] font-medium leading-[1.04] tracking-[-.055em]">Three steps from incident to review.</h2>
+            <p className="mt-4 max-w-xl text-[14px] leading-6 text-[#8b989b]">Start with one sentence. You can add logs and runbooks if you have them.</p>
           </div>
-          <ol className="grid overflow-hidden rounded-lg border border-white/[.07] bg-white/[.018] sm:grid-cols-2 lg:grid-cols-4">
-            {roles.map(([number, title, description], index) => (
-              <li key={number} className={`min-h-[118px] border-white/[.07] p-4 ${index > 0 ? "border-t sm:border-t-0" : ""} ${index % 2 === 1 ? "sm:border-l" : ""} ${index >= 2 ? "lg:border-t" : ""} ${index % 4 !== 0 ? "lg:border-l" : ""}`}>
-                <span className="mono text-[10px] text-[#899597]">{number} / 07</span>
-                <h3 className="mt-4 text-[13px] font-semibold text-[#dce5e1]">{title}</h3>
-                <p className="mt-1.5 text-[12px] leading-5 text-[#8b989b]">{description}</p>
-              </li>
-            ))}
-          </ol>
+          <Link href="/app/new?demo=database&run=1" className="button-secondary w-full shrink-0 md:w-auto" data-cursor="button" data-cursor-label="DEMO">
+            Run a guided demo <ArrowRight size={15} aria-hidden="true" />
+          </Link>
         </div>
+        <ol className="mt-8 grid gap-3 md:grid-cols-3">
+          {[
+            ["01", "Describe what you saw", "Write a short description. Paste sanitized logs or add context if it helps."],
+            ["02", "Follow the evidence", "Open the cited logs and runbook excerpts behind each finding. Uncertainty stays visible."],
+            ["03", "Review the next steps", "Check the verification and rollback plan. Your team decides whether to act."],
+          ].map(([number, title, description]) => (
+            <li key={number} className="panel rounded-lg p-5 md:p-6">
+              <span className="mono text-[11px] text-[#a8e2c5]">{number}</span>
+              <h3 className="mt-4 text-[15px] font-semibold text-[#dce5e1]">{title}</h3>
+              <p className="mt-2 text-[13px] leading-6 text-[#8b989b]">{description}</p>
+            </li>
+          ))}
+        </ol>
       </section>
 
       <section id="evidence" className="border-y border-white/[.06] bg-[#0e1214]">

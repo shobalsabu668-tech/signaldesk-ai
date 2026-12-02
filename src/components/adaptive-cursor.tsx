@@ -3,43 +3,31 @@
 import { useEffect, useRef } from "react";
 import { adaptiveCursorConfig } from "@/lib/cursor/config";
 import { resolveCursorDescriptor, shouldEnableAdaptiveCursor } from "@/lib/cursor/interaction";
-import type { ThreeCursorEngine } from "@/lib/cursor/three-cursor-engine";
 
 const activeClass = "has-adaptive-cursor";
 
 export default function AdaptiveCursor() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const ringRef = useRef<HTMLSpanElement>(null);
+  const dotRef = useRef<HTMLSpanElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const labelElement = labelRef.current;
-    if (!canvas || !labelElement || !adaptiveCursorConfig.enabled) return;
+    const ring = ringRef.current;
+    const dot = dotRef.current;
+    const label = labelRef.current;
+    if (!ring || !dot || !label || !adaptiveCursorConfig.enabled) return;
 
     const finePointer = window.matchMedia("(any-pointer: fine) and (any-hover: hover)");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let engine: ThreeCursorEngine | null = null;
-    let enginePromise: Promise<ThreeCursorEngine | null> | null = null;
-    let failed = false;
-    let unmounted = false;
-    let engineGeneration = 0;
-    let keyboardMode = false;
-    let selectingText = false;
-    let moveSequence = 0;
-    let idleTimer = 0;
-    let lastX = 0;
-    let lastY = 0;
-    let lastMoveTime = 0;
-    let lastSpeed = 0;
+    let visible = false;
+    let enterFrame = 0;
     let magneticTarget: HTMLElement | null = null;
 
-    const canEnhance = () =>
-      shouldEnableAdaptiveCursor({
-        enabled: adaptiveCursorConfig.enabled,
-        hasFineHoverPointer: finePointer.matches,
-        prefersReducedMotion: reducedMotion.matches,
-      }) &&
-      !failed;
+    const canEnhance = () => shouldEnableAdaptiveCursor({
+      enabled: adaptiveCursorConfig.enabled,
+      hasFineHoverPointer: finePointer.matches,
+      prefersReducedMotion: reducedMotion.matches,
+    });
 
     const clearMagnet = () => {
       if (!magneticTarget) return;
@@ -49,12 +37,23 @@ export default function AdaptiveCursor() {
       magneticTarget = null;
     };
 
-    const applyMagnet = (
-      target: HTMLElement | null,
-      x: number,
-      y: number,
-    ) => {
-      if (!adaptiveCursorConfig.effects.magneticTargets || !target) {
+    const hideCursor = () => {
+      document.body.classList.remove(activeClass);
+      ring.dataset.visible = "false";
+      ring.dataset.pressed = "false";
+      dot.dataset.visible = "false";
+      label.dataset.visible = "false";
+      label.textContent = "";
+      clearMagnet();
+      visible = false;
+      if (enterFrame) {
+        window.cancelAnimationFrame(enterFrame);
+        enterFrame = 0;
+      }
+    };
+
+    const applyMagnet = (target: HTMLElement | null, x: number, y: number) => {
+      if (!target) {
         clearMagnet();
         return;
       }
@@ -78,131 +77,59 @@ export default function AdaptiveCursor() {
       );
     };
 
-    const setLabel = (value: string, x: number, y: number) => {
-      labelElement.textContent = value;
-      labelElement.dataset.visible = value ? "true" : "false";
-      const labelX = Math.max(8, Math.min(x + 16, window.innerWidth - 88));
-      const labelY = Math.max(8, Math.min(y - 42, window.innerHeight - 32));
-      labelElement.style.transform = `translate3d(${Math.round(labelX)}px, ${Math.round(labelY)}px, 0)`;
+    const setPosition = (element: HTMLElement, x: number, y: number) => {
+      element.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -50%)`;
     };
-
-    const hideCursor = () => {
-      moveSequence += 1;
-      if (idleTimer) window.clearTimeout(idleTimer);
-      idleTimer = 0;
-      document.body.classList.remove(activeClass);
-      setLabel("", lastX, lastY);
-      clearMagnet();
-      engine?.hide();
-    };
-
-    const disposeEngine = () => {
-      engineGeneration += 1;
-      engine?.dispose();
-      engine = null;
-      enginePromise = null;
-    };
-
-    const getEngine = () => {
-      if (engine) return Promise.resolve(engine);
-      if (enginePromise) return enginePromise;
-
-      const generation = engineGeneration;
-      enginePromise = import("@/lib/cursor/three-cursor-engine")
-        .then(({ createThreeCursorEngine }) => createThreeCursorEngine(canvas))
-        .then((createdEngine) => {
-          if (unmounted || generation !== engineGeneration || !canEnhance()) {
-            createdEngine.dispose();
-            return null;
-          }
-          engine = createdEngine;
-          return createdEngine;
-        })
-        .catch(() => {
-          if (generation === engineGeneration && canEnhance()) failed = true;
-          return null;
-        });
-      return enginePromise;
-    };
-
-    const restoreAfterSelection = () => {
-      if (document.getSelection()?.isCollapsed === false) {
-        selectingText = true;
-        hideCursor();
-        return;
-      }
-      selectingText = false;
-      const target = document.elementFromPoint(lastX, lastY);
-      if (target) void updatePointer(lastX, lastY, target);
-    };
-
-    async function updatePointer(x: number, y: number, target: EventTarget | null) {
-      const sequence = ++moveSequence;
-
-      if (!canEnhance() || keyboardMode || selectingText) {
-        hideCursor();
-        return;
-      }
-
-      const descriptor = resolveCursorDescriptor(target);
-      if (descriptor.mode === "native") {
-        hideCursor();
-        return;
-      }
-
-      const speed = lastSpeed;
-
-      const createdEngine = await getEngine();
-      if (!createdEngine || unmounted || sequence !== moveSequence || !canEnhance()) return;
-
-      createdEngine.move({ x, y, mode: descriptor.mode, speed });
-      setLabel(descriptor.label, x, y);
-      applyMagnet(descriptor.magneticElement, x, y);
-      document.body.classList.add(activeClass);
-      if (idleTimer) window.clearTimeout(idleTimer);
-      idleTimer = window.setTimeout(hideCursor, adaptiveCursorConfig.idleTimeoutMs);
-    }
 
     const onPointerMove = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse" && event.pointerType !== "pen") {
+      if ((event.pointerType !== "mouse" && event.pointerType !== "pen") || !canEnhance()) {
         hideCursor();
         return;
       }
-      keyboardMode = false;
-      if (document.getSelection()?.isCollapsed === false) {
-        selectingText = true;
+      const target = event.target instanceof Element ? event.target : null;
+      const descriptor = resolveCursorDescriptor(target);
+      if (descriptor.mode === "native" || descriptor.mode === "default") {
         hideCursor();
         return;
       }
-      selectingText = false;
-      const x = event.clientX;
-      const y = event.clientY;
-      const now = performance.now();
-      const delta = now - lastMoveTime;
-      const speed = lastMoveTime > 0 && delta > 0
-        ? (Math.hypot(x - lastX, y - lastY) / delta) * 1000
-        : 0;
-      lastSpeed = Math.min(speed, 2400);
-      lastX = x;
-      lastY = y;
-      lastMoveTime = now;
-      void updatePointer(x, y, event.target);
+
+      const entering = !visible;
+      if (entering) {
+        ring.dataset.entering = "true";
+        dot.dataset.entering = "true";
+        if (enterFrame) window.cancelAnimationFrame(enterFrame);
+        enterFrame = window.requestAnimationFrame(() => {
+          ring.dataset.entering = "false";
+          dot.dataset.entering = "false";
+          enterFrame = 0;
+        });
+      }
+
+      setPosition(ring, event.clientX, event.clientY);
+      setPosition(dot, event.clientX, event.clientY);
+      ring.dataset.mode = descriptor.mode;
+      ring.dataset.visible = "true";
+      dot.dataset.visible = "true";
+      label.textContent = descriptor.label;
+      label.dataset.visible = descriptor.label ? "true" : "false";
+      document.body.classList.add(activeClass);
+      visible = true;
+      applyMagnet(descriptor.magneticElement, event.clientX, event.clientY);
     };
 
     const onPointerDown = (event: PointerEvent) => {
       if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
-      const descriptor = resolveCursorDescriptor(event.target);
-      if (descriptor.mode === "default") {
-        selectingText = true;
+      const target = event.target instanceof Element ? event.target : null;
+      const descriptor = resolveCursorDescriptor(target);
+      if (descriptor.mode === "native" || descriptor.mode === "default") {
         hideCursor();
         return;
       }
-      engine?.click();
+      ring.dataset.pressed = "true";
     };
 
     const onPointerUp = (event: PointerEvent) => {
-      if (!selectingText || (event.pointerType !== "mouse" && event.pointerType !== "pen")) return;
-      window.setTimeout(restoreAfterSelection, 0);
+      if (event.pointerType === "mouse" || event.pointerType === "pen") ring.dataset.pressed = "false";
     };
 
     const onPointerOut = (event: PointerEvent) => {
@@ -210,64 +137,37 @@ export default function AdaptiveCursor() {
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Tab") {
-        keyboardMode = true;
-        hideCursor();
-      }
-    };
-
-    const onSelectionChange = () => {
-      if (document.getSelection()?.isCollapsed === false) {
-        selectingText = true;
-        hideCursor();
-      }
+      if (event.key !== "Tab") return;
+      hideCursor();
     };
 
     const onVisibilityChange = () => {
       if (document.hidden) hideCursor();
     };
 
-    const onResize = () => engine?.resize();
-
     const onPreferenceChange = () => {
       hideCursor();
-      if (!canEnhance()) disposeEngine();
     };
 
-    const onContextLost = (event: Event) => {
-      event.preventDefault();
-      failed = true;
-      hideCursor();
-      disposeEngine();
-    };
-
-    canvas.addEventListener("webglcontextlost", onContextLost);
     document.addEventListener("pointermove", onPointerMove, { capture: true, passive: true });
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("pointerup", onPointerUp, true);
     document.addEventListener("pointerout", onPointerOut, true);
     document.addEventListener("keydown", onKeyDown, true);
-    document.addEventListener("selectionchange", onSelectionChange);
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("blur", hideCursor);
-    window.addEventListener("resize", onResize, { passive: true });
     finePointer.addEventListener("change", onPreferenceChange);
     reducedMotion.addEventListener("change", onPreferenceChange);
 
     return () => {
-      unmounted = true;
       hideCursor();
-      disposeEngine();
-      canvas.removeEventListener("webglcontextlost", onContextLost);
       document.removeEventListener("pointermove", onPointerMove, true);
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("pointerup", onPointerUp, true);
       document.removeEventListener("pointerout", onPointerOut, true);
       document.removeEventListener("keydown", onKeyDown, true);
-      document.removeEventListener("selectionchange", onSelectionChange);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("blur", hideCursor);
-      window.removeEventListener("resize", onResize);
       finePointer.removeEventListener("change", onPreferenceChange);
       reducedMotion.removeEventListener("change", onPreferenceChange);
     };
@@ -275,8 +175,10 @@ export default function AdaptiveCursor() {
 
   return (
     <div className="adaptive-cursor-overlay" aria-hidden="true">
-      <canvas ref={canvasRef} className="adaptive-cursor-canvas" />
-      <span ref={labelRef} className="adaptive-cursor-label" data-visible="false" />
+      <span ref={ringRef} className="adaptive-cursor-ring" data-visible="false" data-mode="default" data-pressed="false">
+        <span ref={labelRef} className="adaptive-cursor-label" data-visible="false" />
+      </span>
+      <span ref={dotRef} className="adaptive-cursor-dot" data-visible="false" />
     </div>
   );
 }
