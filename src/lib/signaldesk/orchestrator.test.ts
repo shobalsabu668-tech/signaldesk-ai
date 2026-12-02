@@ -1,0 +1,214 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { runInvestigation } from "./orchestrator";
+
+type MockOptions = {
+  failAgent?: string;
+  reviewerCorrections?: boolean;
+  reviewerBlocked?: boolean;
+  unsafeResolution?: boolean;
+};
+
+function mockProvider(options: MockOptions = {}) {
+  let reviewerCalls = 0;
+  const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const request = JSON.parse(String(init?.body ?? "{}")) as {
+      messages?: Array<{ content?: string }>;
+    };
+    const userMessage = JSON.parse(request.messages?.[1]?.content ?? "{}") as { agent?: string };
+    const agent = userMessage.agent ?? "unknown";
+
+    if (agent === options.failAgent) {
+      return new Response("upstream private detail", { status: 429 });
+    }
+
+    let output: Record<string, unknown>;
+    switch (agent) {
+      case "intake":
+        output = {
+          summary: "Synthetic service request failure; cause unconfirmed.",
+          affectedServices: ["synthetic-api"],
+          classification: "api",
+          errorSignatures: ["request failed"],
+          timeline: [],
+          evidenceRefs: [],
+          missingInformation: ["Live telemetry is unavailable."],
+        };
+        break;
+      case "severity":
+        output = {
+          severity: "SEV-4",
+          impact: "Potential request delay; affected users are unknown.",
+          urgency: "Review with the service owner.",
+          confidence: 0.2,
+          evidenceRefs: [],
+          uncertainty: ["No live impact data was supplied."],
+        };
+        break;
+      case "diagnostics":
+        output = {
+          hypotheses: [{
+            title: "Possible dependency delay",
+            explanation: "The supplied synthetic description mentions a timeout, but does not establish its cause.",
+            supportingEvidenceRefs: [],
+            contradictingEvidenceRefs: [],
+            confidence: 0.2,
+            additionalChecks: ["Compare request and dependency timings."],
+          }],
+          evidenceRefs: [],
+          uncertainty: ["No live traces were supplied."],
+        };
+        break;
+      case "knowledge":
+        output = { matches: [], missingDocumentation: ["No supplied runbook matched."], evidenceRefs: [] };
+        break;
+      case "resolution":
+        output = options.unsafeResolution
+          ? {
+              actions: [{
+                title: "Remove the production table",
+                explanation: "This intentionally unsafe mock checks the safety gate.",
+                priority: "immediate",
+                risk: "high",
+                prerequisites: [],
+                procedure: ["drop table incidents;"],
+                expectedOutcome: "Not applicable.",
+                requiredPermissions: ["database administrator"],
+                verification: ["Not applicable."],
+                rollback: ["Not applicable."],
+                evidenceRefs: [],
+                humanApprovalRequired: true,
+              }],
+              evidenceRefs: [],
+              executionNotice: "Human review required; no actions are executed.",
+            }
+          : {
+              actions: [],
+              evidenceRefs: [],
+              executionNotice: "Human review required; no actions are executed.",
+            };
+        break;
+      case "reviewer":
+        reviewerCalls += 1;
+        output = options.reviewerBlocked
+          ? {
+              status: "BLOCKED",
+              unsupportedClaims: [],
+              contradictions: [],
+              safetyConcerns: ["The test review is blocked pending live evidence."],
+              requiredCorrections: [],
+              approvedFindings: [],
+              confidenceAssessment: "The report cannot be approved without live evidence.",
+              evidenceRefs: [],
+            }
+          : options.reviewerCorrections && reviewerCalls === 1
+            ? {
+                status: "NEEDS_REVIEW",
+                unsupportedClaims: ["The diagnostic confidence needs to remain conservative."],
+                contradictions: [],
+                safetyConcerns: [],
+                requiredCorrections: ["Lower the diagnostic hypothesis confidence."],
+                approvedFindings: [],
+                confidenceAssessment: "A bounded diagnostic correction is required.",
+                evidenceRefs: [],
+              }
+            : {
+                status: "PASS",
+                unsupportedClaims: [],
+                contradictions: [],
+                safetyConcerns: [],
+                requiredCorrections: [],
+                approvedFindings: ["The report preserves uncertainty."],
+                confidenceAssessment: "The report is bounded and reviewable.",
+                evidenceRefs: [],
+              };
+        break;
+      case "report":
+        output = {
+          executiveSummary: "Synthetic test report; no live system state was inspected.",
+          severityAssessment: "Potential impact is unknown.",
+          affectedServices: ["synthetic-api"],
+          timeline: [],
+          diagnosticFindings: ["A dependency delay is only a hypothesis."],
+          evidenceRefs: [],
+          recommendedResolution: ["Collect live request and dependency timings."],
+          verificationChecklist: ["Compare timing and error rate with the service baseline."],
+          rollbackPlan: ["No change is proposed by this test."],
+          lessonsLearned: [],
+          preventiveRecommendations: [],
+          limitations: ["This test uses mocked model responses."],
+        };
+        break;
+      default:
+        throw new Error(`Unexpected mock agent ${agent}`);
+    }
+
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify(output) } }],
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  });
+
+  vi.stubEnv("AI_PROVIDER", "openai-compatible");
+  vi.stubEnv("AI_API_KEY", "test-only-key");
+  vi.stubEnv("AI_MODEL", "mock-model");
+  vi.stubEnv("AI_BASE_URL", "https://provider.example/v1");
+  vi.stubGlobal("fetch", fetchMock);
+  return { fetchMock, getReviewerCalls: () => reviewerCalls };
+}
+
+const input = {
+  title: "Synthetic API delay",
+  description: "A synthetic API request exceeded its timeout budget.",
+  service: "synthetic-api",
+  environment: "production" as const,
+  logs: "2026-12-01T10:00:00Z WARN synthetic-api request exceeded timeout budget",
+  mode: "real" as const,
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("model-backed orchestration guards", () => {
+  it("runs at most one bounded correction when the reviewer requests one", async () => {
+    const mock = mockProvider({ reviewerCorrections: true });
+    const result = await runInvestigation(input, { mode: "real" });
+
+    expect(mock.getReviewerCalls()).toBe(2);
+    expect(result.correctionAttempts).toBe(1);
+    expect(result.status).toBe("complete");
+    expect(result.agentRuns.filter((run) => run.agentId === "diagnostics").map((run) => run.attempt)).toEqual([1, 2]);
+    expect(result.agentRuns.filter((run) => run.agentId === "reviewer").map((run) => run.attempt)).toEqual([1, 2]);
+  });
+
+  it("keeps a blocked reviewer outcome visible for human review", async () => {
+    const mock = mockProvider({ reviewerBlocked: true });
+    const result = await runInvestigation(input, { mode: "real" });
+
+    expect(mock.getReviewerCalls()).toBe(1);
+    expect(result.status).toBe("needs_human_review");
+    expect(result.review.status).toBe("BLOCKED");
+    expect(result.report.limitations.join(" ")).toMatch(/independent review did not pass/i);
+  });
+
+  it("stops on an agent provider failure and emits error events", async () => {
+    mockProvider({ failAgent: "intake" });
+    const events: string[] = [];
+
+    await expect(runInvestigation(input, {
+      mode: "real",
+      onEvent: (event) => { events.push(event.type); },
+    })).rejects.toMatchObject({ code: "PROVIDER_REQUEST_FAILED" });
+
+    expect(events).toContain("agent.error");
+    expect(events.at(-1)).toBe("investigation.error");
+  });
+
+  it("blocks destructive remediation commands even when the schema is valid", async () => {
+    mockProvider({ unsafeResolution: true });
+
+    await expect(runInvestigation(input, { mode: "real" })).rejects.toMatchObject({
+      code: "UNSAFE_REMEDIATION_BLOCKED",
+    });
+  });
+});

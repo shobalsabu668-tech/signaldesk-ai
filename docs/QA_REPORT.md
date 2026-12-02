@@ -57,3 +57,18 @@ No AI provider or Supabase credentials were available. Real model calls, authent
 - The Three.js `Clock` deprecation remains inside React Three Fiber 9.8.2. That is the latest stable version in the registry; the available v10 release is alpha, so no unstable renderer upgrade or local dependency patch was applied. See the [upstream issue](https://github.com/pmndrs/react-three-fiber/issues/3741).
 - A fresh browser capture was unavailable in this session because the connected browser tool denied opening a local page. Existing screenshots predate the caption adjustment.
 - Live AI, Supabase, and deployment checks remain blocked: no provider or Supabase credentials, local `.env.local`, linked Vercel project, or deployment CLI is configured in this workspace.
+
+## Regression backtest — 2026-12-02
+
+| Check | Result |
+| --- | --- |
+| Vitest regression suite | Passed, 34 tests across 5 files |
+| Lint and typecheck | Passed |
+| Production build | Passed; all 18 pages generated |
+| Production dependency audit | Passed; 0 known vulnerabilities across 50 production dependencies |
+
+The scenario matrix ran all three synthetic incidents through the orchestrator and checked seven completed roles, demo labeling, evidence-reference integrity, and mandatory human approval. Additional mocked-provider cases covered HTTP 429, timeout, malformed envelope/JSON/schema output, agent failure, one bounded reviewer correction, blocked review, and destructive-command rejection.
+
+The local HTTP smoke pass returned 200 for the landing page, all workspace pages, health, session, runbook, and incident endpoints. The investigation stream returned 200 with seven completed agent events, four evidence items, and no actions missing the human-approval flag. Negative API cases returned 415 for non-JSON content, 403 for a foreign origin, and 400 for malformed JSON and invalid schema. The investigation limiter returned 429 on the seventh request in its test window.
+
+These results use deterministic demo mode and mocked model responses. They do not verify a live AI provider, Supabase authentication/RLS/persistence, deployment, browser-rendered interactions, or screen-reader behavior. No Playwright or browser executable is installed, and the connected browser tool denied page creation under the current approval policy.
