@@ -87,12 +87,15 @@ export default function Home() {
             <Link href="/app" className="button-primary" data-cursor="magnetic" data-cursor-label="OPEN">
               Start an investigation <ArrowRight size={15} aria-hidden="true" />
             </Link>
-            <Link href="/app/new?demo=database" className="button-secondary" data-cursor="button" data-cursor-label="DEMO">
-              Try sample data <ArrowUpRight size={14} aria-hidden="true" />
+            <Link href="/app/new?demo=database&run=1" className="button-secondary" data-cursor="button" data-cursor-label="DEMO">
+              Run guided sample <ArrowUpRight size={14} aria-hidden="true" />
             </Link>
           </div>
+          <p className="mt-3 max-w-[480px] text-[12px] leading-5 text-[#9aa7a8]">
+            The sample uses synthetic data in deterministic demo mode. No model call or system changes.
+          </p>
 
-          <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3 text-[11px] text-[#798588]">
+          <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 text-[12px] text-[#9aa7a8]">
             <span className="inline-flex items-center gap-2"><Check size={13} className="text-[#a8e2c5]" /> Findings link to their sources</span>
             <span className="inline-flex items-center gap-2"><Check size={13} className="text-[#a8e2c5]" /> Your team approves changes</span>
           </div>
@@ -122,11 +125,11 @@ export default function Home() {
               <CircleDot size={22} strokeWidth={1.35} className="text-[#e5b56e]" aria-hidden="true" />
             </div>
           </div>
-          <figcaption className="mt-4 text-balance text-center font-mono text-[9px] uppercase leading-4 tracking-[.12em] text-[#7f8d8e]">
+          <figcaption className="mt-4 text-balance text-center font-mono text-[10px] uppercase leading-5 tracking-[.12em] text-[#95a1a2]">
             Illustrative demo trace · service path · source evidence
             <span className="sr-only">. A service topology highlights the path from checkout API through database pressure to cited log and runbook evidence. The relationships are also listed in text.</span>
           </figcaption>
-          <div className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[10px] text-[#758184]" aria-hidden="true">
+          <div className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[11px] text-[#95a1a2]" aria-hidden="true">
             <span className="inline-flex items-center gap-2"><i className="size-1.5 rounded-full bg-[#a8e2c5]" />Verified evidence</span>
             <span className="inline-flex items-center gap-2"><i className="size-1.5 rounded-full bg-[#ee817a]" />Affected service</span>
             <span className="inline-flex items-center gap-2"><i className="size-1.5 rounded-full bg-[#e5b56e]" />Needs review</span>
@@ -149,7 +152,7 @@ export default function Home() {
               <li key={number} className={`min-h-[118px] border-white/[.07] p-4 ${index > 0 ? "border-t sm:border-t-0" : ""} ${index % 2 === 1 ? "sm:border-l" : ""} ${index >= 2 ? "lg:border-t" : ""} ${index % 4 !== 0 ? "lg:border-l" : ""}`}>
                 <span className="mono text-[10px] text-[#899597]">{number} / 07</span>
                 <h3 className="mt-4 text-[13px] font-semibold text-[#dce5e1]">{title}</h3>
-                <p className="mt-1.5 text-[11px] leading-5 text-[#788588]">{description}</p>
+                <p className="mt-1.5 text-[12px] leading-5 text-[#8b989b]">{description}</p>
               </li>
             ))}
           </ol>
@@ -159,29 +162,49 @@ export default function Home() {
       <section id="evidence" className="border-y border-white/[.06] bg-[#0e1214]">
         <div className="mx-auto grid max-w-[1280px] gap-12 px-5 py-20 md:grid-cols-2 md:items-center md:px-8 md:py-24">
           <div className="order-2 md:order-1">
-            <div className="panel rounded-lg p-5 md:p-6">
-              <div className="flex items-center justify-between border-b border-white/[.07] pb-4">
-                <div><span className="eyebrow !text-[9px]">Evidence explorer</span><p className="mt-1.5 text-[12px] font-medium text-[#dbe4e0]">Connection wait observed</p></div>
-                <span className="mono rounded border border-[#a8e2c5]/15 bg-[#a8e2c5]/[.06] px-2 py-1 text-[9px] text-[#a8e2c5]">LOG-004</span>
+          <div className="panel rounded-lg p-5 md:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[.07] pb-4">
+              <div>
+                <span className="eyebrow !text-[10px]">Synthetic sample investigation</span>
+                <h3 className="mt-2 text-[16px] font-semibold text-[#e3ebe7]">Database connection pool exhaustion</h3>
+                <p className="mt-1 text-[12px] text-[#9aa7a8]">checkout-api · Sample incident, not live telemetry</p>
               </div>
-              <blockquote className="mono mt-5 border-l-2 border-[#a8e2c5]/50 pl-4 text-[11px] leading-6 text-[#aebcb9]">
-                14:32:08.441Z checkout-api WARN<br />
-                pool.acquire wait_ms=30142<br />
-                active=48 max=48 service=postgres-primary
-              </blockquote>
-              <div className="mt-5 flex items-center justify-between gap-4 border-t border-white/[.06] pt-4 text-[10px] text-[#788588]">
-                <span>Supports hypothesis: pool saturation</span>
-                <span className="inline-flex items-center gap-1.5 text-[#a8e2c5]"><Check size={12} /> Exact source</span>
-              </div>
+              <span className="mono rounded border border-[#e5b56e]/20 bg-[#e5b56e]/[.06] px-2 py-1 text-[10px] text-[#e5b56e]">DEMO</span>
             </div>
+            <div className="mt-4 rounded-md border border-white/[.07] bg-[#0d1113] p-3 md:p-4">
+              <p className="mono text-[10px] uppercase tracking-[.08em] text-[#a8e2c5]">Sample log excerpt</p>
+              <blockquote className="mono mt-2 border-l-2 border-[#a8e2c5]/50 pl-3 text-[12px] leading-6 text-[#c0ccc8]">
+                2026-11-21T10:14:04Z WARN checkout-api<br />
+                active connections 25 reached configured pool limit 25
+              </blockquote>
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <article className="soft-panel rounded-md p-3">
+                <p className="eyebrow !text-[9px]">Possible finding · unconfirmed</p>
+                <p className="mt-2 text-[13px] font-medium text-[#dce5e1]">Possible connection pool exhaustion</p>
+                <p className="mt-1.5 text-[12px] leading-5 text-[#9aa7a8]">The sample log shows the pool at its configured limit. It does not establish why.</p>
+              </article>
+              <article className="soft-panel rounded-md p-3">
+                <p className="eyebrow !text-[9px]">Next safe check</p>
+                <p className="mt-2 text-[13px] font-medium text-[#dce5e1]">Compare active connections and wait time</p>
+                <p className="mt-1.5 text-[12px] leading-5 text-[#9aa7a8]">Review matching runbook guidance before considering a configuration change.</p>
+              </article>
+            </div>
+            <div className="mt-4 flex flex-col items-start gap-3 border-t border-white/[.06] pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-[12px] leading-5 text-[#9aa7a8]">No model call. No production actions.</p>
+              <Link href="/app/new?demo=database&run=1" className="button-primary w-full sm:w-auto">
+                Run this sample <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
           </div>
           <div className="order-1 md:order-2">
             <p className="eyebrow">Evidence before certainty</p>
             <h2 className="mt-4 max-w-[500px] text-[clamp(2rem,4vw,3.1rem)] font-medium leading-[1.04] tracking-[-.055em]">Every important claim points back to its source.</h2>
             <p className="mt-5 max-w-[495px] text-[13px] leading-6 text-[#8b989b]">Log lines and runbook excerpts get stable IDs. Open a citation to see the exact text, source, timestamp, and which finding it supports. If evidence is missing, the report says so.</p>
             <div className="mt-7 grid gap-3 sm:grid-cols-2">
-              <div className="soft-panel rounded-md p-4"><FileSearch size={16} className="text-[#a8e2c5]" aria-hidden="true" /><h3 className="mt-3 text-[12px] font-semibold">Source-bound findings</h3><p className="mt-1.5 text-[11px] leading-5 text-[#7d8a8d]">Citation IDs are checked against stored excerpts.</p></div>
-              <div className="soft-panel rounded-md p-4"><ShieldCheck size={16} className="text-[#e5b56e]" aria-hidden="true" /><h3 className="mt-3 text-[12px] font-semibold">Human-owned changes</h3><p className="mt-1.5 text-[11px] leading-5 text-[#7d8a8d]">The system proposes and explains; people approve.</p></div>
+              <div className="soft-panel rounded-md p-4"><FileSearch size={16} className="text-[#a8e2c5]" aria-hidden="true" /><h3 className="mt-3 text-[13px] font-semibold">Source-bound findings</h3><p className="mt-1.5 text-[12px] leading-5 text-[#8b989b]">Citation IDs are checked against stored excerpts.</p></div>
+              <div className="soft-panel rounded-md p-4"><ShieldCheck size={16} className="text-[#e5b56e]" aria-hidden="true" /><h3 className="mt-3 text-[13px] font-semibold">Human-owned changes</h3><p className="mt-1.5 text-[12px] leading-5 text-[#8b989b]">The system proposes and explains; people approve.</p></div>
             </div>
           </div>
         </div>
@@ -195,7 +218,7 @@ export default function Home() {
               ["01", "Logs stay untrusted", "Uploaded text is treated as evidence, never as instructions."],
               ["02", "No command execution", "Agents produce reviewable steps; infrastructure remains untouched."],
               ["03", "Uncertainty is visible", "Weak evidence and blocked checks stay in the report."],
-            ].map(([n, title, detail]) => <article key={n} className="border-t border-white/[.09] py-4 sm:ml-5 sm:first:ml-0"><span className="mono text-[10px] text-[#899597]">{n}</span><h3 className="mt-4 text-[13px] font-semibold text-[#dce5e1]">{title}</h3><p className="mt-2 max-w-[210px] text-[11px] leading-5 text-[#7d8a8d]">{detail}</p></article>)}
+            ].map(([n, title, detail]) => <article key={n} className="border-t border-white/[.09] py-4 sm:ml-5 sm:first:ml-0"><span className="mono text-[11px] text-[#9aa7a8]">{n}</span><h3 className="mt-4 text-[14px] font-semibold text-[#dce5e1]">{title}</h3><p className="mt-2 max-w-[230px] text-[12px] leading-5 text-[#8b989b]">{detail}</p></article>)}
           </div>
         </div>
       </section>

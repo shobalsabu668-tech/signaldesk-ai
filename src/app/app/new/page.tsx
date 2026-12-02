@@ -21,7 +21,10 @@ function suggestedTitle(description: string) {
 export default function NewInvestigationPage() {
   const router = useRouter();
   const abortRef = useRef<AbortController | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const autoRunStartedRef = useRef(false);
   const detailsRef = useRef<HTMLDetailsElement>(null);
+  const [autoRunRequested, setAutoRunRequested] = useState(false);
   const [sampleId, setSampleId] = useState("");
   const [mode, setMode] = useState<InvestigationInput["mode"]>("auto");
   const [title, setTitle] = useState("");
@@ -118,10 +121,19 @@ export default function NewInvestigationPage() {
       const query = new URLSearchParams(window.location.search);
       const id = query.get("demo");
       const sample = SAMPLE_INCIDENTS.find((item) => item.incidentId === id || (id === "database" && item.incidentId === "sample-db-pool-exhaustion"));
-      if (sample?.incidentId) applySample(sample.incidentId);
+      if (sample?.incidentId) {
+        applySample(sample.incidentId);
+        setAutoRunRequested(query.get("run") === "1");
+      }
     }, 0);
     return () => window.clearTimeout(timer);
   }, [applySample]);
+
+  useEffect(() => {
+    if (!autoRunRequested || !chosenSample || running || autoRunStartedRef.current) return;
+    autoRunStartedRef.current = true;
+    formRef.current?.requestSubmit();
+  }, [autoRunRequested, chosenSample, running]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -191,12 +203,13 @@ export default function NewInvestigationPage() {
     <>
       <Link href="/app" className="mb-4 inline-flex min-h-10 items-center gap-2 rounded px-1 text-[13px] text-[#a5b0b2] hover:text-[#edf2f1]"><ArrowLeft size={15} aria-hidden="true" />Back to your workspace</Link>
       <PageHeading eyebrow="Incident details" title="Start an investigation" description="Describe what you noticed. Add logs or other details only if you have them." />
+      {chosenSample && <div className="mx-auto mb-4 max-w-3xl"><Notice tone="warning"><strong>Guided sample:</strong> this is synthetic data. The report uses deterministic demo output, makes no model call, and does not change your systems.</Notice></div>}
       {notice && <div className="mb-4"><Notice tone="warning">{notice}</Notice></div>}
       {error && <div className="mb-4"><Notice tone="error"><span className="inline-flex items-start gap-2"><CircleAlert size={16} className="mt-0.5 shrink-0" />{error}</span></Notice></div>}
 
       <div className="mx-auto max-w-3xl">
         <Panel className="p-4 md:p-6">
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form ref={formRef} onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label className="text-[14px] font-medium text-[#dce5e1]" htmlFor="description">What happened?</label>
               <p className="mt-1 text-[13px] leading-5 text-[#98a5a7]">Start with what you saw. You do not need to know the cause.</p>
@@ -267,7 +280,6 @@ export default function NewInvestigationPage() {
                   <div><label className={labelClass} htmlFor="sample">Try a sample incident</label><select id="sample" value={sampleId} onChange={(event) => applySample(event.target.value)} className={inputClass}><option value="">Use my own incident</option>{SAMPLE_INCIDENTS.map((item) => <option key={item.incidentId} value={item.incidentId}>{item.title} - sample data</option>)}</select></div>
                   <div><label className={labelClass} htmlFor="mode">How should SignalDesk investigate?</label><select id="mode" value={mode} onChange={(event) => setMode(event.target.value as InvestigationInput["mode"])} className={inputClass}><option value="auto">Use available AI or demo</option><option value="demo">Demo only</option><option value="real">AI only</option></select></div>
                 </div>
-                {chosenSample && <Notice tone="warning">This is sample data, not real system information. Results will be marked as demo output.</Notice>}
               </div>
             </details>
 
