@@ -26,7 +26,7 @@ The signature visual is a service dependency constellation. Services are nodes; 
 - **Typography:** clean sans-serif for interface and reports; monospace only for timestamps, IDs, and log excerpts.
 - **Density:** compact sidebar and tables, generous spacing around the active investigation, no nested-card maze.
 - **Motion:** short state transitions and one subtle topology drift. Respect `prefers-reduced-motion`; never delay access to evidence.
-- **Responsive behavior:** the topology becomes a static, labelled dependency list on small or low-capability devices. Investigation findings remain readable without WebGL.
+- **Responsive behavior:** the hero model keeps its labels on every size and falls back to a static drawing when WebGL is unavailable; a text list of relationships is always present. Investigation findings remain readable without WebGL.
 
 ## Design contract
 

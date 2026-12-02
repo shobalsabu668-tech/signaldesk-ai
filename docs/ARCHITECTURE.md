@@ -94,5 +94,5 @@ Persistence is performed after a complete sanitized result is available. The inc
 - `src/lib/signaldesk/` — strict schemas, redaction, evidence IDs, retrieval, provider, agent orchestration, samples.
 - `src/app/api/` — health/session, investigation stream, runbooks, incidents, approval.
 - `src/lib/db/` — Supabase user/workspace context and sanitized result persistence.
-- `src/components/topology-*` — lazy WebGL topology with a static SVG and accessible relationship list.
+- `src/components/incident-model/` — the landing-page hero: a lazy-loaded 3D model of the demo trace (services on a plinth, the affected path, a hypothesis, and cited evidence) with selectable labels, a static SVG drawn from the same camera, and an accessible relationship list.
 - `supabase/migrations/` — workspace tables, indexes, seed runbooks, and RLS policies.

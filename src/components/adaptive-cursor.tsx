@@ -1,27 +1,66 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { adaptiveCursorConfig } from "@/lib/cursor/config";
 import { resolveCursorDescriptor, shouldEnableAdaptiveCursor } from "@/lib/cursor/interaction";
+import type { CursorSceneControls } from "@/components/cursor-scene";
+
+// Three.js and React Three Fiber are only downloaded once a mouse or pen first
+// moves over the page, so touch devices and reduced-motion users never load them.
+const CursorScene = lazy(() => import("@/components/cursor-scene"));
 
 const activeClass = "has-adaptive-cursor";
 
+/** A failure in the decorative cursor must never take the page down with it. */
+class CursorSceneBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch() {
+    this.props.onError();
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 export default function AdaptiveCursor() {
-  const ringRef = useRef<HTMLSpanElement>(null);
-  const dotRef = useRef<HTMLSpanElement>(null);
+  const sceneRef = useRef<CursorSceneControls | null>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
+  const sceneDisabledRef = useRef(false);
+  const [sceneRequested, setSceneRequested] = useState(false);
+
+  const setSceneControls = useCallback((controls: CursorSceneControls | null) => {
+    sceneRef.current = controls;
+  }, []);
+
+  // WebGL failed or the context was lost: hand back the system cursor for the rest of the session.
+  const disableScene = useCallback(() => {
+    sceneDisabledRef.current = true;
+    sceneRef.current = null;
+    document.body.classList.remove(activeClass);
+    if (labelRef.current) labelRef.current.dataset.visible = "false";
+    setSceneRequested(false);
+  }, []);
 
   useEffect(() => {
-    const ring = ringRef.current;
-    const dot = dotRef.current;
-    const label = labelRef.current;
-    if (!ring || !dot || !label || !adaptiveCursorConfig.enabled) return;
+    if (!adaptiveCursorConfig.enabled) return;
 
     const finePointer = window.matchMedia("(any-pointer: fine) and (any-hover: hover)");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let visible = false;
-    let enterFrame = 0;
     let magneticTarget: HTMLElement | null = null;
+    let lastX = 0;
+    let lastY = 0;
+    // Where the mouse is, while it is over the page and in use (not after Tab or leaving).
+    let pointerInPage = false;
+    let pointerX = 0;
+    let pointerY = 0;
+    let scrollFrame = 0;
 
     const canEnhance = () => shouldEnableAdaptiveCursor({
       enabled: adaptiveCursorConfig.enabled,
@@ -39,17 +78,9 @@ export default function AdaptiveCursor() {
 
     const hideCursor = () => {
       document.body.classList.remove(activeClass);
-      ring.dataset.visible = "false";
-      ring.dataset.pressed = "false";
-      dot.dataset.visible = "false";
-      label.dataset.visible = "false";
-      label.textContent = "";
-      clearMagnet();
+      sceneRef.current?.setVisible(false);
       visible = false;
-      if (enterFrame) {
-        window.cancelAnimationFrame(enterFrame);
-        enterFrame = 0;
-      }
+      clearMagnet();
     };
 
     const applyMagnet = (target: HTMLElement | null, x: number, y: number) => {
@@ -77,108 +108,139 @@ export default function AdaptiveCursor() {
       );
     };
 
-    const setPosition = (element: HTMLElement, x: number, y: number) => {
-      element.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -50%)`;
+    /** The pointer left, or the keyboard took over: hide until the mouse moves again. */
+    const releaseCursor = () => {
+      pointerInPage = false;
+      hideCursor();
+    };
+
+    // The 3D cursor replaces the system pointer everywhere on the page, in a mode
+    // that fits what is under it. Only text fields, disabled controls and areas
+    // marked data-cursor="native" keep the system cursor.
+    const showCursorAt = (target: Element | null, x: number, y: number) => {
+      const descriptor = resolveCursorDescriptor(target);
+      if (descriptor.mode === "native") {
+        hideCursor();
+        return;
+      }
+
+      const scene = sceneRef.current;
+      if (!scene) {
+        // Keep the system cursor until the WebGL scene has loaded and mounted.
+        if (!sceneDisabledRef.current) setSceneRequested(true);
+        return;
+      }
+
+      // Start from rest when the cursor appears, or the jump from wherever it
+      // was last hidden would be read as a fast movement.
+      if (!visible) {
+        lastX = x;
+        lastY = y;
+      }
+
+      scene.setTarget(x, y);
+      scene.setMode(descriptor.mode);
+      scene.setLabel(descriptor.label);
+      scene.setVelocity(x - lastX, y - lastY);
+      lastX = x;
+      lastY = y;
+      document.body.classList.add(activeClass);
+      visible = true;
+      applyMagnet(descriptor.magneticElement, x, y);
     };
 
     const onPointerMove = (event: PointerEvent) => {
       if ((event.pointerType !== "mouse" && event.pointerType !== "pen") || !canEnhance()) {
-        hideCursor();
+        releaseCursor();
         return;
       }
-      const target = event.target instanceof Element ? event.target : null;
-      const descriptor = resolveCursorDescriptor(target);
-      if (descriptor.mode === "native" || descriptor.mode === "default") {
-        hideCursor();
-        return;
-      }
+      pointerInPage = true;
+      pointerX = event.clientX;
+      pointerY = event.clientY;
+      showCursorAt(event.target instanceof Element ? event.target : null, pointerX, pointerY);
+    };
 
-      const entering = !visible;
-      if (entering) {
-        ring.dataset.entering = "true";
-        dot.dataset.entering = "true";
-        if (enterFrame) window.cancelAnimationFrame(enterFrame);
-        enterFrame = window.requestAnimationFrame(() => {
-          ring.dataset.entering = "false";
-          dot.dataset.entering = "false";
-          enterFrame = 0;
-        });
-      }
-
-      setPosition(ring, event.clientX, event.clientY);
-      setPosition(dot, event.clientX, event.clientY);
-      ring.dataset.mode = descriptor.mode;
-      ring.dataset.visible = "true";
-      dot.dataset.visible = "true";
-      label.textContent = descriptor.label;
-      label.dataset.visible = descriptor.label ? "true" : "false";
-      document.body.classList.add(activeClass);
-      visible = true;
-      applyMagnet(descriptor.magneticElement, event.clientX, event.clientY);
+    // Scrolling moves the page under a still mouse without a pointermove, so
+    // check again what is under it: a text field may have scrolled in, or out.
+    const onScroll = () => {
+      if (!pointerInPage || scrollFrame) return;
+      scrollFrame = window.requestAnimationFrame(() => {
+        scrollFrame = 0;
+        if (!pointerInPage || !canEnhance()) return;
+        showCursorAt(document.elementFromPoint(pointerX, pointerY), pointerX, pointerY);
+      });
     };
 
     const onPointerDown = (event: PointerEvent) => {
       if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
       const target = event.target instanceof Element ? event.target : null;
-      const descriptor = resolveCursorDescriptor(target);
-      if (descriptor.mode === "native" || descriptor.mode === "default") {
+      if (resolveCursorDescriptor(target).mode === "native") {
         hideCursor();
         return;
       }
-      ring.dataset.pressed = "true";
+      sceneRef.current?.setPressed(true);
     };
 
-    const onPointerUp = (event: PointerEvent) => {
-      if (event.pointerType === "mouse" || event.pointerType === "pen") ring.dataset.pressed = "false";
+    const onPointerUp = () => {
+      sceneRef.current?.setPressed(false);
     };
 
     const onPointerOut = (event: PointerEvent) => {
-      if (event.relatedTarget === null) hideCursor();
+      if (event.relatedTarget === null) releaseCursor();
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
-      hideCursor();
+      releaseCursor();
     };
 
     const onVisibilityChange = () => {
-      if (document.hidden) hideCursor();
+      if (document.hidden) releaseCursor();
     };
 
     const onPreferenceChange = () => {
-      hideCursor();
+      releaseCursor();
+      // Release the WebGL context when reduced motion turns on or the fine pointer goes away.
+      if (!canEnhance()) setSceneRequested(false);
     };
 
     document.addEventListener("pointermove", onPointerMove, { capture: true, passive: true });
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("pointerup", onPointerUp, true);
     document.addEventListener("pointerout", onPointerOut, true);
     document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("blur", hideCursor);
+    window.addEventListener("blur", releaseCursor);
     finePointer.addEventListener("change", onPreferenceChange);
     reducedMotion.addEventListener("change", onPreferenceChange);
 
     return () => {
-      hideCursor();
+      releaseCursor();
+      if (scrollFrame) window.cancelAnimationFrame(scrollFrame);
       document.removeEventListener("pointermove", onPointerMove, true);
+      document.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("pointerup", onPointerUp, true);
       document.removeEventListener("pointerout", onPointerOut, true);
       document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("blur", hideCursor);
+      window.removeEventListener("blur", releaseCursor);
       finePointer.removeEventListener("change", onPreferenceChange);
       reducedMotion.removeEventListener("change", onPreferenceChange);
     };
   }, []);
 
   return (
-    <div className="adaptive-cursor-overlay" aria-hidden="true">
-      <span ref={ringRef} className="adaptive-cursor-ring" data-visible="false" data-mode="default" data-pressed="false">
-        <span ref={labelRef} className="adaptive-cursor-label" data-visible="false" />
-      </span>
-      <span ref={dotRef} className="adaptive-cursor-dot" data-visible="false" />
+    <div className="adaptive-cursor-host" aria-hidden="true">
+      {sceneRequested ? (
+        <CursorSceneBoundary onError={disableScene}>
+          <Suspense fallback={null}>
+            <CursorScene ref={setSceneControls} labelRef={labelRef} onContextLost={disableScene} />
+          </Suspense>
+        </CursorSceneBoundary>
+      ) : null}
+      <span ref={labelRef} className="adaptive-cursor-label" data-visible="false" />
     </div>
   );
 }

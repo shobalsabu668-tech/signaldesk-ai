@@ -17,7 +17,7 @@ Help an incident responder move from raw symptoms to a reviewable investigation 
 | Layer | Responsibility | Main files |
 |---|---|---|
 | Landing and workspace UI | Marketing overview, responsive command center, incident intake, history, knowledge, evaluation, settings | `src/app/page.tsx`, `src/app/app/**`, `src/components/workspace-shell.tsx` |
-| Visualization | Service/evidence topology with WebGL enhancement and semantic static fallback | `src/components/topology-scene.tsx`, `src/components/topology-canvas.tsx` |
+| Visualization | 3D model of the demo trace with selectable labels, WebGL enhancement, and a static SVG plus text fallback | `src/components/incident-model/incident-model.tsx`, `src/components/incident-model/incident-model-canvas.tsx`, `src/components/incident-model/model-data.ts` |
 | Request boundary | Input parsing, same-origin check, rate limit, SSE progress, auth and HTTP errors | `src/app/api/**` |
 | Investigation core | Seven role workflow, retrieval, evidence validation, reviewer/correction, demo mode | `src/lib/signaldesk/**` |
 | External adapters | OpenAI-compatible provider, Supabase Auth and Postgres | `src/lib/signaldesk/provider.ts`, `src/lib/db/**` |
