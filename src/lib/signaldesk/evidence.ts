@@ -86,16 +86,17 @@ export function getEvidenceExcerpt(
   return evidence.filter((item) => requested.has(item.id));
 }
 
-export function assertValidEvidenceReferences(
-  value: unknown,
-  evidence: readonly EvidenceItem[],
-  additionalAllowedIds: readonly string[] = [],
-): void {
-  const allowed = new Set([...evidence.map((item) => item.id), ...additionalAllowedIds]);
+/** Whether a field holds a list of evidence IDs (evidenceRefs, supportingEvidenceRefs, ...). */
+function isEvidenceRefsKey(key: string | undefined): boolean {
+  return key === "evidenceRefs" || Boolean(key?.endsWith("EvidenceRefs"));
+}
+
+/** Returns every evidence ID cited anywhere in an agent output, without duplicates. */
+export function collectEvidenceReferences(value: unknown): string[] {
   const found: string[] = [];
 
   const visit = (current: unknown, key?: string): void => {
-    if (key === "evidenceRefs" && Array.isArray(current)) {
+    if (isEvidenceRefsKey(key) && Array.isArray(current)) {
       for (const reference of current) {
         if (typeof reference === "string") found.push(reference);
       }
@@ -115,7 +116,16 @@ export function assertValidEvidenceReferences(
   };
 
   visit(value);
-  const invalid = [...new Set(found)].filter((id) => !allowed.has(id));
+  return [...new Set(found)];
+}
+
+export function assertValidEvidenceReferences(
+  value: unknown,
+  evidence: readonly EvidenceItem[],
+  additionalAllowedIds: readonly string[] = [],
+): void {
+  const allowed = new Set([...evidence.map((item) => item.id), ...additionalAllowedIds]);
+  const invalid = collectEvidenceReferences(value).filter((id) => !allowed.has(id));
   if (invalid.length > 0) {
     throw new EvidenceReferenceError(invalid);
   }

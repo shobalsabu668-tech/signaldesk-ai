@@ -26,6 +26,7 @@ import {
 } from "./contracts";
 import {
   assertValidEvidenceReferences,
+  collectEvidenceReferences,
   createEvidenceSet,
   EvidenceReferenceError,
   getEvidenceExcerpt,
@@ -324,13 +325,9 @@ export async function runInvestigation(
     );
     demoState = { ...demoState, resolution };
 
-    const reviewAllowedIds = uniqueStrings([
-      ...intake.evidenceRefs,
-      ...severity.evidenceRefs,
-      ...diagnostics.evidenceRefs,
-      ...knowledge.evidenceRefs,
-      ...resolution.evidenceRefs,
-    ]);
+    // Collect from every citation field (hypothesis refs, runbook matches, ...),
+    // not only top-level evidenceRefs, so the reviewer can read what it audits.
+    const reviewAllowedIds = collectEvidenceReferences({ intake, severity, diagnostics, knowledge, resolution });
     let review = await runAgent(
       "reviewer",
       {
@@ -415,16 +412,26 @@ export async function runInvestigation(
         demoState = { ...demoState, resolution };
       }
 
+      // The corrected agent may cite evidence (e.g. a newly selected runbook)
+      // that the first review never saw; keep the earlier set so the reviewer
+      // can still refer to anything the correction dropped.
+      const correctedReviewEvidence = getEvidenceExcerpt(
+        uniqueStrings([
+          ...reviewAllowedIds,
+          ...collectEvidenceReferences({ intake, severity, diagnostics, knowledge, resolution }),
+        ]),
+        evidence,
+      );
       review = await runAgent(
         "reviewer",
         {
           incident: incidentFacts(input),
           outputs: { intake, severity, diagnostics, knowledge, resolution },
-          evidence: compactEvidence(getEvidenceExcerpt(reviewAllowedIds, evidence), 900),
+          evidence: compactEvidence(correctedReviewEvidence, 900),
           correctionNotes,
           correctionAttempt: 1,
         },
-        evidence.filter((item) => reviewAllowedIds.includes(item.id)),
+        correctedReviewEvidence,
         2,
         runbookEvidenceIds,
       );
@@ -432,14 +439,14 @@ export async function runInvestigation(
     }
 
     const finalStatus = review.status === "PASS" ? "complete" : "needs_human_review";
-    const reportAllowedIds = uniqueStrings([
-      ...intake.evidenceRefs,
-      ...severity.evidenceRefs,
-      ...diagnostics.evidenceRefs,
-      ...knowledge.evidenceRefs,
-      ...resolution.evidenceRefs,
-      ...review.evidenceRefs,
-    ]);
+    const reportAllowedIds = collectEvidenceReferences({
+      intake,
+      severity,
+      diagnostics,
+      knowledge,
+      resolution,
+      review,
+    });
     demoState = { ...demoState, intake, severity, diagnostics, knowledge, resolution, review };
     const report = await runAgent(
       "report",

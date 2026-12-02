@@ -46,6 +46,7 @@ export {
 export {
   EvidenceReferenceError,
   assertValidEvidenceReferences,
+  collectEvidenceReferences,
   createEvidenceSet,
   getEvidenceExcerpt,
 } from "./evidence";

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AGENT_IDS,
   assertValidEvidenceReferences,
+  collectEvidenceReferences,
   createEvidenceSet,
   EvidenceReferenceError,
   InvestigationInputSchema,
@@ -41,6 +42,17 @@ describe("evidence contracts", () => {
     expect(() => assertValidEvidenceReferences({ evidenceRefs: ["LOG-999"] }, [])).toThrow(EvidenceReferenceError);
     expect(() => assertValidEvidenceReferences({ evidenceRefs: ["LOG-001"] }, [{ id: "LOG-001", sourceType: "log", sourceId: "test", sourceLabel: "Logs", excerpt: "An error occurred" }])).not.toThrow();
     expect(() => assertValidEvidenceReferences({ evidenceId: "RUNBOOK-999" }, [])).toThrow(EvidenceReferenceError);
+  });
+
+  it("checks hypothesis citations, not only top-level evidenceRefs", () => {
+    const hypothesis = { supportingEvidenceRefs: [] as string[], contradictingEvidenceRefs: [] as string[] };
+    expect(() => assertValidEvidenceReferences({ hypotheses: [{ ...hypothesis, supportingEvidenceRefs: ["LOG-999"] }], evidenceRefs: [] }, [])).toThrow(EvidenceReferenceError);
+    expect(() => assertValidEvidenceReferences({ hypotheses: [{ ...hypothesis, contradictingEvidenceRefs: ["LOG-998"] }], evidenceRefs: [] }, [])).toThrow(EvidenceReferenceError);
+    expect(collectEvidenceReferences({
+      evidenceRefs: ["META-001"],
+      hypotheses: [{ supportingEvidenceRefs: ["LOG-002", "META-001"], contradictingEvidenceRefs: ["LOG-003"] }],
+      matches: [{ evidenceId: "RUNBOOK-001", evidenceRefs: [] }],
+    })).toEqual(["META-001", "LOG-002", "LOG-003", "RUNBOOK-001"]);
   });
 });
 

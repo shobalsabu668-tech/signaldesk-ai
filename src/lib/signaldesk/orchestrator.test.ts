@@ -4,18 +4,28 @@ import { runInvestigation } from "./orchestrator";
 type MockOptions = {
   failAgent?: string;
   reviewerCorrections?: boolean;
+  knowledgeCorrection?: boolean;
   reviewerBlocked?: boolean;
   unsafeResolution?: boolean;
 };
 
 function mockProvider(options: MockOptions = {}) {
   let reviewerCalls = 0;
+  let knowledgeCalls = 0;
+  const reviewerEvidenceIds: string[][] = [];
   const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
     const request = JSON.parse(String(init?.body ?? "{}")) as {
       messages?: Array<{ content?: string }>;
     };
-    const userMessage = JSON.parse(request.messages?.[1]?.content ?? "{}") as { agent?: string };
+    const userMessage = JSON.parse(request.messages?.[1]?.content ?? "{}") as {
+      agent?: string;
+      context?: {
+        evidence?: Array<{ id: string }>;
+        retrievalCandidates?: Array<{ runbookId: string; evidenceId: string }>;
+      };
+    };
     const agent = userMessage.agent ?? "unknown";
+    const context = userMessage.context ?? {};
 
     if (agent === options.failAgent) {
       return new Response("upstream private detail", { status: 429 });
@@ -58,9 +68,23 @@ function mockProvider(options: MockOptions = {}) {
           uncertainty: ["No live traces were supplied."],
         };
         break;
-      case "knowledge":
-        output = { matches: [], missingDocumentation: ["No supplied runbook matched."], evidenceRefs: [] };
+      case "knowledge": {
+        knowledgeCalls += 1;
+        const candidate = context.retrievalCandidates?.[0];
+        output = options.knowledgeCorrection && knowledgeCalls === 2 && candidate
+          ? {
+              matches: [{
+                runbookId: candidate.runbookId,
+                evidenceId: candidate.evidenceId,
+                relevanceReason: "The runbook covers request timeouts for this service.",
+                evidenceRefs: [candidate.evidenceId],
+              }],
+              missingDocumentation: [],
+              evidenceRefs: [candidate.evidenceId],
+            }
+          : { matches: [], missingDocumentation: ["No supplied runbook matched."], evidenceRefs: [] };
         break;
+      }
       case "resolution":
         output = options.unsafeResolution
           ? {
@@ -89,6 +113,7 @@ function mockProvider(options: MockOptions = {}) {
         break;
       case "reviewer":
         reviewerCalls += 1;
+        reviewerEvidenceIds.push((context.evidence ?? []).map((item) => item.id));
         output = options.reviewerBlocked
           ? {
               status: "BLOCKED",
@@ -100,13 +125,17 @@ function mockProvider(options: MockOptions = {}) {
               confidenceAssessment: "The report cannot be approved without live evidence.",
               evidenceRefs: [],
             }
-          : options.reviewerCorrections && reviewerCalls === 1
+          : (options.reviewerCorrections || options.knowledgeCorrection) && reviewerCalls === 1
             ? {
                 status: "NEEDS_REVIEW",
                 unsupportedClaims: ["The diagnostic confidence needs to remain conservative."],
                 contradictions: [],
                 safetyConcerns: [],
-                requiredCorrections: ["Lower the diagnostic hypothesis confidence."],
+                requiredCorrections: [
+                  options.knowledgeCorrection
+                    ? "Select the matching runbook from the retrieved candidates."
+                    : "Lower the diagnostic hypothesis confidence.",
+                ],
                 approvedFindings: [],
                 confidenceAssessment: "A bounded diagnostic correction is required.",
                 evidenceRefs: [],
@@ -152,7 +181,11 @@ function mockProvider(options: MockOptions = {}) {
   vi.stubEnv("AI_MODEL", "mock-model");
   vi.stubEnv("AI_BASE_URL", "https://provider.example/v1");
   vi.stubGlobal("fetch", fetchMock);
-  return { fetchMock, getReviewerCalls: () => reviewerCalls };
+  return {
+    fetchMock,
+    getReviewerCalls: () => reviewerCalls,
+    getReviewerEvidenceIds: () => reviewerEvidenceIds,
+  };
 }
 
 const input = {
@@ -179,6 +212,26 @@ describe("model-backed orchestration guards", () => {
     expect(result.status).toBe("complete");
     expect(result.agentRuns.filter((run) => run.agentId === "diagnostics").map((run) => run.attempt)).toEqual([1, 2]);
     expect(result.agentRuns.filter((run) => run.agentId === "reviewer").map((run) => run.attempt)).toEqual([1, 2]);
+  });
+
+  it("shows the second review a runbook that only the correction selected", async () => {
+    const mock = mockProvider({ knowledgeCorrection: true });
+    const result = await runInvestigation({
+      ...input,
+      runbooks: [{
+        id: "rb-synthetic-timeout",
+        title: "Synthetic API timeout runbook",
+        content: "When a synthetic-api request exceeds its timeout budget, compare request and dependency timings.",
+        tags: ["timeout", "synthetic-api"],
+      }],
+    }, { mode: "real" });
+
+    const selected = result.knowledge.matches[0]?.evidenceId;
+    expect(selected).toBe("RUNBOOK-001");
+    expect(result.agentRuns.filter((run) => run.agentId === "knowledge").map((run) => run.attempt)).toEqual([1, 2]);
+    const [firstReview, secondReview] = mock.getReviewerEvidenceIds();
+    expect(firstReview).not.toContain(selected);
+    expect(secondReview).toContain(selected);
   });
 
   it("keeps a blocked reviewer outcome visible for human review", async () => {
