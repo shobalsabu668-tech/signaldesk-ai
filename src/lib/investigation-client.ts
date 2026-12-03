@@ -2,12 +2,18 @@ import type { InvestigationEvent, InvestigationInput, InvestigationResult } from
 
 export type InvestigationStreamMessage =
   | { type: "progress"; event: InvestigationEvent }
-  | { type: "complete"; result: InvestigationResult }
+  | { type: "complete"; result: InvestigationResult; persistence?: PersistenceStatus }
   | { type: "error"; code: string; message: string };
+
+export type PersistenceStatus = { saved: boolean; message?: string };
 
 type StreamHandlers = {
   onEvent: (event: InvestigationEvent) => void;
   signal?: AbortSignal;
+  /** Shared code a public deployment may require for live-model runs. */
+  accessCode?: string;
+  /** Called when a signed-in workspace save succeeded or failed. */
+  onPersistence?: (status: PersistenceStatus) => void;
 };
 
 function parseMessage(data: string): InvestigationStreamMessage | null {
@@ -34,7 +40,11 @@ export async function streamInvestigation(
 ): Promise<InvestigationResult> {
   const response = await fetch("/api/investigations", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+      ...(handlers.accessCode?.trim() ? { "x-signaldesk-access-code": handlers.accessCode.trim() } : {}),
+    },
     body: JSON.stringify(input),
     signal: handlers.signal,
   });
@@ -67,7 +77,10 @@ export async function streamInvestigation(
     const message = parseMessage(data);
     if (!message) return;
     if (message.type === "progress") handlers.onEvent(message.event);
-    else if (message.type === "complete") finalResult = message.result;
+    else if (message.type === "complete") {
+      finalResult = message.result;
+      if (message.persistence) handlers.onPersistence?.(message.persistence);
+    }
     else throw new Error(message.message || "The investigation could not be completed.");
   };
 

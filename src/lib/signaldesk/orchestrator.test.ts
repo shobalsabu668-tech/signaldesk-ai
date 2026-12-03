@@ -7,12 +7,15 @@ type MockOptions = {
   knowledgeCorrection?: boolean;
   reviewerBlocked?: boolean;
   unsafeResolution?: boolean;
+  badCitationOnce?: string;
 };
 
 function mockProvider(options: MockOptions = {}) {
   let reviewerCalls = 0;
   let knowledgeCalls = 0;
   const reviewerEvidenceIds: string[][] = [];
+  const callsByAgent = new Map<string, number>();
+  const systemPrompts = new Map<string, string>();
   const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
     const request = JSON.parse(String(init?.body ?? "{}")) as {
       messages?: Array<{ content?: string }>;
@@ -26,6 +29,9 @@ function mockProvider(options: MockOptions = {}) {
     };
     const agent = userMessage.agent ?? "unknown";
     const context = userMessage.context ?? {};
+    const agentCall = (callsByAgent.get(agent) ?? 0) + 1;
+    callsByAgent.set(agent, agentCall);
+    systemPrompts.set(agent, request.messages?.[0]?.content ?? "");
 
     if (agent === options.failAgent) {
       return new Response("upstream private detail", { status: 429 });
@@ -171,6 +177,10 @@ function mockProvider(options: MockOptions = {}) {
         throw new Error(`Unexpected mock agent ${agent}`);
     }
 
+    if (agent === options.badCitationOnce && agentCall === 1) {
+      output = { ...output, evidenceRefs: ["LOG-999"] };
+    }
+
     return new Response(JSON.stringify({
       choices: [{ message: { content: JSON.stringify(output) } }],
     }), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -185,6 +195,8 @@ function mockProvider(options: MockOptions = {}) {
     fetchMock,
     getReviewerCalls: () => reviewerCalls,
     getReviewerEvidenceIds: () => reviewerEvidenceIds,
+    getCalls: (agent: string) => callsByAgent.get(agent) ?? 0,
+    getSystemPrompt: (agent: string) => systemPrompts.get(agent) ?? "",
   };
 }
 
@@ -255,6 +267,27 @@ describe("model-backed orchestration guards", () => {
 
     expect(events).toContain("agent.error");
     expect(events.at(-1)).toBe("investigation.error");
+  });
+
+  it("gives every agent its output contract with exact field names", async () => {
+    const mock = mockProvider();
+    await runInvestigation(input, { mode: "real" });
+
+    expect(mock.getSystemPrompt("diagnostics")).toContain("supportingEvidenceRefs");
+    expect(mock.getSystemPrompt("resolution")).toContain("humanApprovalRequired");
+    expect(mock.getSystemPrompt("resolution")).toContain("Human review required; no actions are executed.");
+    expect(mock.getSystemPrompt("reviewer")).toContain("NEEDS_REVIEW");
+    expect(mock.getSystemPrompt("report")).toContain("verificationChecklist");
+  });
+
+  it("repairs an out-of-scope citation once instead of failing the whole run", async () => {
+    const mock = mockProvider({ badCitationOnce: "severity" });
+    const result = await runInvestigation(input, { mode: "real" });
+
+    expect(mock.getCalls("severity")).toBe(2);
+    expect(result.severity.evidenceRefs).toEqual([]);
+    expect(result.agentRuns.find((run) => run.agentId === "severity")?.outputRepairs).toBe(1);
+    expect(result.agentRuns.find((run) => run.agentId === "intake")?.outputRepairs).toBeUndefined();
   });
 
   it("blocks destructive remediation commands even when the schema is valid", async () => {

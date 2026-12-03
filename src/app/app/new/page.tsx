@@ -13,6 +13,7 @@ import { SAMPLE_INCIDENTS, SAMPLE_RUNBOOKS, type InvestigationEvent, type Invest
 const inputClass = "mt-1.5 w-full rounded-md border border-white/[.12] bg-[#0d1113] px-3 py-2.5 text-[14px] leading-6 text-[#e3ebe7] placeholder:text-[#879496] focus:border-[#a8e2c5]/50 focus:outline-none";
 const labelClass = "text-[13px] font-medium text-[#c4d0cc]";
 const draftDescriptionKey = "signaldesk-draft-description";
+const accessCodeKey = "signaldesk-ai-access-code";
 
 function suggestedTitle(description: string) {
   return description.trim().split(/[\n.!?]/, 1)[0].trim().slice(0, 120) || "New incident investigation";
@@ -42,6 +43,8 @@ export default function NewInvestigationPage() {
   const [events, setEvents] = useState<InvestigationEvent[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [accessRequired, setAccessRequired] = useState(false);
+  const [accessCode, setAccessCode] = useState("");
 
   const chosenSample = useMemo(() => SAMPLE_INCIDENTS.find((item) => item.incidentId === sampleId), [sampleId]);
   const selectedRunbooks = useMemo(() => runbooks.filter((book) => runbookIds.includes(book.id)), [runbooks, runbookIds]);
@@ -51,7 +54,11 @@ export default function NewInvestigationPage() {
       const local = (() => { try { return readCollection<RunbookInput & { source?: string }>("runbooks"); } catch { return []; } })();
       const known = new Map([...SAMPLE_RUNBOOKS, ...local].map((book) => [book.id, { id: book.id, title: book.title, content: book.content, tags: book.tags }]));
       setRunbooks([...known.values()]);
+      try { setAccessCode(window.sessionStorage.getItem(accessCodeKey) ?? ""); } catch { /* Session storage may be disabled. */ }
     }, 0);
+    fetch("/api/session", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((body) => {
+      if (body?.aiAccessCodeRequired === true) setAccessRequired(true);
+    }).catch(() => undefined);
     fetch("/api/runbooks", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((body) => {
       if (Array.isArray(body?.runbooks)) {
         const remote = body.runbooks.map((book: RunbookInput) => ({ id: book.id, title: book.title, content: book.content, tags: book.tags }));
@@ -120,7 +127,8 @@ export default function NewInvestigationPage() {
       }
       const query = new URLSearchParams(window.location.search);
       const id = query.get("demo");
-      const sample = SAMPLE_INCIDENTS.find((item) => item.incidentId === id || (id === "database" && item.incidentId === "sample-db-pool-exhaustion"));
+      const aliases: Record<string, string> = { database: "sample-db-pool-exhaustion", review: "sample-checkout-thin-evidence" };
+      const sample = SAMPLE_INCIDENTS.find((item) => item.incidentId === id || (id !== null && aliases[id] === item.incidentId));
       if (sample?.incidentId) {
         applySample(sample.incidentId);
         setAutoRunRequested(query.get("run") === "1");
@@ -158,9 +166,15 @@ export default function NewInvestigationPage() {
     abortRef.current = controller;
     const progress: InvestigationEvent[] = [];
     let activeIncidentId = clientDraftId;
+    let persistenceWarning: string | undefined;
     try {
+      if (accessCode.trim()) {
+        try { window.sessionStorage.setItem(accessCodeKey, accessCode.trim()); } catch { /* Keep the code for this request only. */ }
+      }
       const result = await streamInvestigation(input, {
         signal: controller.signal,
+        accessCode: mode === "demo" ? undefined : accessCode,
+        onPersistence: (status) => { if (!status.saved) persistenceWarning = status.message; },
         onEvent: (nextEvent) => {
           progress.push(nextEvent);
           setEvents([...progress]);
@@ -177,7 +191,7 @@ export default function NewInvestigationPage() {
           }
         },
       });
-      const record = createIncidentRecord(input, result, progress);
+      const record = { ...createIncidentRecord(input, result, progress), ...(persistenceWarning ? { persistenceWarning } : {}) };
       try {
         const current = readCollection<IncidentRecord>("incidents").filter((item) => item.id !== clientDraftId && item.id !== result.incidentId);
         writeCollection("incidents", [record, ...current]);
@@ -279,6 +293,7 @@ export default function NewInvestigationPage() {
                 <div className="grid gap-4 border-t border-white/[.08] pt-4 sm:grid-cols-2">
                   <div><label className={labelClass} htmlFor="sample">Try a sample incident</label><select id="sample" value={sampleId} onChange={(event) => applySample(event.target.value)} className={inputClass}><option value="">Use my own incident</option>{SAMPLE_INCIDENTS.map((item) => <option key={item.incidentId} value={item.incidentId}>{item.title} - sample data</option>)}</select></div>
                   <div><label className={labelClass} htmlFor="mode">How should SignalDesk investigate?</label><select id="mode" value={mode} onChange={(event) => setMode(event.target.value as InvestigationInput["mode"])} className={inputClass}><option value="auto">Use available AI or demo</option><option value="demo">Demo only</option><option value="real">AI only</option></select></div>
+                  {accessRequired && mode !== "demo" && <div className="sm:col-span-2"><label className={labelClass} htmlFor="accessCode">Live AI access code</label><p className="mt-1 text-[12px] text-[#879496]">This deployment limits live model runs. Ask the owner for the code, or choose Demo only.</p><input id="accessCode" type="password" autoComplete="off" maxLength={200} value={accessCode} onChange={(event) => setAccessCode(event.target.value)} className={inputClass} /></div>}
                 </div>
               </div>
             </details>

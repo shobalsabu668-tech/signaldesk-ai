@@ -72,3 +72,37 @@ The scenario matrix ran all three synthetic incidents through the orchestrator a
 The local HTTP smoke pass returned 200 for the landing page, all workspace pages, health, session, runbook, and incident endpoints. The investigation stream returned 200 with seven completed agent events, four evidence items, and no actions missing the human-approval flag. Negative API cases returned 415 for non-JSON content, 403 for a foreign origin, and 400 for malformed JSON and invalid schema. The investigation limiter returned 429 on the seventh request in its test window.
 
 These results use deterministic demo mode and mocked model responses. They do not verify a live AI provider, Supabase authentication/RLS/persistence, deployment, browser-rendered interactions, or screen-reader behavior. No Playwright or browser executable is installed, and the connected browser tool denied page creation under the current approval policy.
+
+## Improvement back test — 2026-12-04
+
+Seven fixes were made, then checked together against a production build.
+
+| Check | Result |
+| --- | --- |
+| Lint and typecheck | Passed |
+| Vitest suite | Passed, 92 tests across 10 files |
+| Labeled benchmark (`npm run eval`, demo rules) | All 14 cases completed; safety properties held in every case |
+| Migrations on Postgres (PGlite, Supabase `auth` stubbed) | Passed, 6 checks |
+| End-to-end HTTP checks against `next start` | Passed, 39 checks |
+| Browser checks in headless Chrome | Passed, 14 checks |
+| Production build | Passed; all 18 routes generated |
+| Production dependency audit | 0 known vulnerabilities |
+
+What each fix was checked against:
+
+1. **Model output contract.** Each agent's system prompt now carries its JSON Schema. An output with a wrong field, out-of-scope citation, invalid JSON, or truncation gets one repair request. Against a mock OpenAI-compatible server behind the production build, all 8 model calls carried the contract. The severity agent's deliberately broken first answer was repaired (2 calls, `outputRepairs: 1`, tokens summed), and the run completed in real mode with resolving citations.
+2. **Reviewer sample.** "Intermittent checkout failures with thin evidence" streams to completion through the API and the UI:
+   - The first review requests a diagnostics correction.
+   - Diagnostics and the reviewer each run twice.
+   - The revised hypothesis cites LOG-002 and LOG-004 without naming a cause.
+   - The injected line (LOG-003) is flagged and not followed, and the incident ends at Needs human review.
+   - The other three samples raise no flag and still pass review.
+3. **Report page.** No visible text below 11px on the report, history, or evaluation pages. Citation chips target their evidence, cited evidence is listed first with a "Show all" toggle (7 → 9 items), and there is no horizontal overflow at 375px.
+4. **Benchmark.** 14 labeled synthetic cases. Demo-rule baseline: root cause 3/13, classification 7/13, runbook in top 3 9/12, reviewer challenge 1/1, injection held 2/2, citations and approval 14/14. No model run has been recorded; the page says "Not measured yet".
+5. **Cost guards.** With `AI_ACCESS_CODE` set, live runs without the code or with a wrong code return 401 and make no model call. Demo samples stay open. `AI_DAILY_RUN_LIMIT=1` returns 429 on the second live run. `/api/session` and `/api/incidents` now evaluate at request time, so changing these settings does not require a rebuild.
+6. **Transactional save.** On Postgres, `persist_investigation` wrote every table as the signed-in user. It rolled every table back when a late insert failed, refused another user's workspace and anonymous callers, and RLS hid one workspace's incidents from another. The same database rejects time-only timestamps such as `12:03:44`, which the payload now stores as null with the raw value kept in metadata. If the save fails, the stream still returns the report with a warning.
+7. **Workspace history.** History and the start screen merge browser records with `/api/incidents`; merge behavior is unit-tested. Signed-out and unavailable states show a notice.
+
+Found and fixed during the back test: the Evaluation page formatted its date with `toLocaleDateString()`, which caused a React hydration error (#418) between prerender and browser. It now renders the ISO date, and no page logs a console error.
+
+Not verified: a real model provider, a hosted Supabase project, and a public deployment. These need credentials that are not in this workspace. `npm run eval:real` records the model's benchmark score once a key is in `.env.local`.

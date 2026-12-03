@@ -22,6 +22,10 @@ export interface IncidentRecord {
   progressEvents?: InvestigationEvent[];
   failureMessage?: string;
   planApprovedAt?: string;
+  /** Set when the report finished but the workspace (Supabase) copy could not be saved. */
+  persistenceWarning?: string;
+  /** Severity from a workspace list row, which carries no full result. */
+  severity?: string;
 }
 
 export interface StoredRunbook extends RunbookInput {

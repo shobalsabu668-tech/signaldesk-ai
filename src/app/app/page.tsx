@@ -3,44 +3,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Clock3, FileClock, ShieldCheck } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { ModeTag } from "@/components/workspace-ui";
-import { readCollection, STORE_UPDATED_EVENT } from "@/lib/demo-store";
-import type { IncidentRecord } from "@/lib/models";
+import { useIncidentHistory } from "@/lib/use-incident-history";
 
 const draftDescriptionKey = "signaldesk-draft-description";
 
 export default function CommandCenterPage() {
   const router = useRouter();
-  const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
+  // Browser records plus the signed-in workspace's, newest first.
+  const { items: incidents, loaded } = useIncidentHistory();
   const [description, setDescription] = useState("");
-  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
-
-  const refresh = useCallback(() => {
-    try {
-      setIncidents(
-        readCollection<IncidentRecord>("incidents").sort((a, b) =>
-          b.updatedAt.localeCompare(a.updatedAt),
-        ),
-      );
-    } catch {
-      setIncidents([]);
-    } finally {
-      setLoaded(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    const timer = window.setTimeout(refresh, 0);
-    window.addEventListener(STORE_UPDATED_EVENT, refresh);
-    window.addEventListener("storage", refresh);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener(STORE_UPDATED_EVENT, refresh);
-      window.removeEventListener("storage", refresh);
-    };
-  }, [refresh]);
 
   const startInvestigation = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -100,6 +74,9 @@ export default function CommandCenterPage() {
           <span>Want to see an example?</span>
           <Link href="/app/new?demo=database" className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 font-medium text-[#bcebd1] transition-colors hover:bg-white/[.045] hover:text-white">
             Try a sample incident <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+          <Link href="/app/new?demo=review" className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 font-medium text-[#bcebd1] transition-colors hover:bg-white/[.045] hover:text-white">
+            Watch the reviewer push back <ArrowRight size={14} aria-hidden="true" />
           </Link>
         </div>
 

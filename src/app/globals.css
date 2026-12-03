@@ -46,7 +46,7 @@ button { color: inherit; }
 :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
 
 .mono { font-family: var(--font-code); font-variant-numeric: tabular-nums; }
-.eyebrow { color: var(--mint); font: 600 10px/1.2 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; }
+.eyebrow { color: var(--mint); font: 600 11px/1.2 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; }
 .workspace-subtle { color: #899597; }
 .quiet-grid {
   background-image: linear-gradient(rgba(192, 208, 214, .035) 1px, transparent 1px), linear-gradient(90deg, rgba(192, 208, 214, .035) 1px, transparent 1px);

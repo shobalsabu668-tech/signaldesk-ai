@@ -1,6 +1,9 @@
+import { connection } from "next/server";
 import { getWorkspaceContext } from "@/lib/db/supabase";
 
 export async function GET() {
+  // The list is per user; without Supabase at build time it would otherwise be prerendered.
+  await connection();
   const context = await getWorkspaceContext();
   if (!context.ok && context.error.code === "supabase_not_configured") return Response.json({ mode: "demo", incidents: [] });
   if (!context.ok) return Response.json({ error: context.error.message, code: context.error.code }, { status: context.error.code === "unauthenticated" ? 401 : 503 });

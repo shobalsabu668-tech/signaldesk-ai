@@ -1,8 +1,13 @@
-import { InvestigationInputSchema, runInvestigation, type InvestigationEvent } from "@/lib/signaldesk";
+import { InvestigationInputSchema, providerReadiness, runInvestigation, type InvestigationEvent } from "@/lib/signaldesk";
 import { isSupabaseConfigured, getWorkspaceContext } from "@/lib/db/supabase";
 import { persistInvestigation } from "@/lib/db/persist-investigation";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { hasValidWriteOrigin } from "@/lib/security/origin";
+import { consumeDailyModelRun, hasValidAiAccessCode } from "@/lib/security/ai-access";
+
+// A model-backed run makes 7-9 sequential calls; allow it to finish on hosts
+// whose default function limit is shorter.
+export const maxDuration = 300;
 
 function frame(value: unknown): Uint8Array {
   return new TextEncoder().encode(`data: ${JSON.stringify(value)}\n\n`);
@@ -30,6 +35,18 @@ export async function POST(request: Request) {
   const parsed = InvestigationInputSchema.safeParse(raw);
   if (!parsed.success) {
     return Response.json({ error: { code: "INVALID_INPUT", message: "Check the required incident fields and input length limits.", issues: parsed.error.issues.map((issue) => ({ path: issue.path, code: issue.code })) } }, { status: 400 });
+  }
+
+  // Cost guards apply only when this request would call the model.
+  const usesModel = parsed.data.mode !== "demo" && providerReadiness() === "configured";
+  if (usesModel && !hasValidAiAccessCode(request)) {
+    return Response.json({ error: { code: "AI_ACCESS_CODE_REQUIRED", message: "Live AI on this deployment needs an access code. Enter it, or choose Demo only." } }, { status: 401 });
+  }
+  if (usesModel) {
+    const budget = consumeDailyModelRun();
+    if (!budget.allowed) {
+      return Response.json({ error: { code: "AI_DAILY_LIMIT_REACHED", message: `Today's live AI budget of ${budget.limit} ${budget.limit === 1 ? "investigation" : "investigations"} is used up. Demo mode is still available.` } }, { status: 429 });
+    }
   }
 
   const context = isSupabaseConfigured() ? await getWorkspaceContext() : null;
@@ -60,8 +77,18 @@ export async function POST(request: Request) {
             send({ type: "progress", event });
           },
         });
-        if (context?.ok) await persistInvestigation(context, result, events);
-        send({ type: "complete", result });
+        // A finished report is never thrown away because the workspace save
+        // failed: the browser keeps its copy and shows this warning.
+        let persistence: { saved: boolean; message?: string } | undefined;
+        if (context?.ok) {
+          try {
+            await persistInvestigation(context, result, events);
+            persistence = { saved: true };
+          } catch {
+            persistence = { saved: false, message: "The report finished, but it could not be saved to your workspace. This browser kept a copy; export it if you need to share it." };
+          }
+        }
+        send({ type: "complete", result, persistence });
         if (!cancelled) controller.close();
       } catch (error) {
         const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "INVESTIGATION_FAILED";

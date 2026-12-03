@@ -241,7 +241,19 @@ export interface AgentRunRecord {
     outputTokens?: number;
     totalTokens?: number;
   };
+  /** Bounded extra model calls used to fix an output that broke its contract. */
+  outputRepairs?: number;
   errorCode?: string;
+}
+
+/**
+ * A submitted line that reads like an instruction to the investigation itself
+ * (prompt injection). SignalDesk never follows it; the flag makes it visible
+ * to the reviewer and forces human review.
+ */
+export interface InstructionFlag {
+  evidenceId: string;
+  signals: string[];
 }
 
 export interface InvestigationResult {
@@ -260,6 +272,10 @@ export interface InvestigationResult {
   report: ReportOutput;
   agentRuns: AgentRunRecord[];
   correctionAttempts: number;
+  /** Deterministic checks run beside the agents. Absent on records saved before they existed. */
+  guardrails?: {
+    instructionLikeEvidence: InstructionFlag[];
+  };
 }
 
 export type InvestigationEvent =

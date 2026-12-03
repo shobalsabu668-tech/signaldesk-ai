@@ -2,28 +2,230 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Check, Download, FileText, ShieldCheck } from "lucide-react";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { ArrowLeft, Check, Download, FileText, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ModeTag, Notice, PageHeading, Panel } from "@/components/workspace-ui";
 import type { IncidentRecord } from "@/lib/models";
 import { readCollection, upsertCollectionItem } from "@/lib/demo-store";
 import { reportMarkdown } from "@/lib/report-format";
+import { collectEvidenceReferences } from "@/lib/signaldesk/evidence";
 import type { InvestigationResult } from "@/lib/signaldesk";
 
 type DetailRecord = IncidentRecord & { reportMarkdown?: string; planStatus?: string; planReviewNote?: string };
 
-function ResultSections({ result }: { result: InvestigationResult }) {
-  const report = result.report;
-  return <div className="space-y-5">
-    <Panel className="p-4 md:p-5"><p className="eyebrow !text-[8px]">Executive summary</p><p className="mt-3 text-[12px] leading-6 text-[#c2ceca]">{report.executiveSummary}</p><p className="mt-4 border-t border-white/[.06] pt-3 text-[10px] leading-5 text-[#879496]">{report.severityAssessment}</p></Panel>
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Panel className="p-4"><p className="eyebrow !text-[8px]">Diagnostic hypotheses</p><div className="mt-3 space-y-3">{result.diagnostics.hypotheses.map((hypothesis, index) => <article key={`${hypothesis.title}-${index}`} className="border-t border-white/[.06] pt-3 first:border-0 first:pt-0"><div className="flex items-start justify-between gap-3"><h3 className="text-[11px] font-medium text-[#d7e0dc]">{hypothesis.title}</h3><span className="mono shrink-0 text-[8px] text-[#d1ad77]">{Math.round(hypothesis.confidence * 100)}% · hypothesis</span></div><p className="mt-1.5 text-[10px] leading-5 text-[#869396]">{hypothesis.explanation}</p><div className="mt-2 flex flex-wrap gap-1.5">{hypothesis.supportingEvidenceRefs.map((id) => <a key={id} href={`#evidence-${id}`} className="mono rounded border border-[#a8e2c5]/15 px-1.5 py-1 text-[8px] text-[#a8e2c5]">{id}</a>)}</div><ul className="mt-2 list-disc space-y-1 pl-4 text-[9px] leading-4 text-[#738184]">{hypothesis.additionalChecks.map((check) => <li key={check}>{check}</li>)}</ul></article>)}</div></Panel>
-      <Panel className="p-4"><p className="eyebrow !text-[8px]">Proposed plan</p><p className="mt-1.5 text-[9px] text-[#798689]">{result.resolution.executionNotice}</p><div className="mt-3 space-y-3">{result.resolution.actions.map((action, index) => <article key={`${action.title}-${index}`} className="border-t border-white/[.06] pt-3 first:border-0 first:pt-0"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-[11px] font-medium text-[#d7e0dc]">{action.title}</h3><span className="mono text-[8px] uppercase text-[#d1ad77]">{action.priority} · {action.risk} risk</span></div><p className="mt-1.5 text-[10px] leading-5 text-[#869396]">{action.explanation}</p><p className="mt-2 text-[9px] text-[#91a09f]">Procedure</p><ol className="mt-1 list-decimal space-y-1 pl-4 text-[9px] leading-4 text-[#758386]">{action.procedure.map((step) => <li key={step}>{step}</li>)}</ol><div className="mt-2 grid gap-2 sm:grid-cols-2"><p className="rounded bg-white/[.025] p-2 text-[9px] leading-4 text-[#8d9a9b]"><strong className="font-medium text-[#b9c5c1]">Verify:</strong> {action.verification.join(" ")}</p><p className="rounded bg-white/[.025] p-2 text-[9px] leading-4 text-[#8d9a9b]"><strong className="font-medium text-[#b9c5c1]">Rollback:</strong> {action.rollback.join(" ")}</p></div><div className="mt-2 flex flex-wrap gap-1">{action.evidenceRefs.map((id) => <a key={id} href={`#evidence-${id}`} className="mono rounded border border-[#a8e2c5]/15 px-1.5 py-1 text-[8px] text-[#a8e2c5]">{id}</a>)}</div></article>)}</div></Panel>
-    </div>
-    <Panel className="p-4 md:p-5"><div className="flex flex-wrap items-end justify-between gap-3"><div><p className="eyebrow !text-[8px]">Independent review</p><h3 className="mt-1.5 text-[12px] font-semibold">{result.review.status.replaceAll("_", " ")}</h3></div><span className={`mono rounded border px-2 py-1 text-[8px] ${result.review.status === "PASS" ? "border-[#a8e2c5]/20 text-[#a8e2c5]" : "border-[#e5b56e]/20 text-[#d1ad77]"}`}>{result.review.status}</span></div><p className="mt-2 text-[10px] leading-5 text-[#899699]">{result.review.confidenceAssessment}</p>{[...result.review.safetyConcerns, ...result.review.unsupportedClaims, ...result.review.contradictions, ...result.review.requiredCorrections].length > 0 && <ul className="mt-3 list-disc space-y-1 pl-4 text-[9px] leading-4 text-[#d3b17f]">{[...result.review.safetyConcerns, ...result.review.unsupportedClaims, ...result.review.contradictions, ...result.review.requiredCorrections].map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ul>}</Panel>
-    <Panel className="p-4 md:p-5"><p className="eyebrow !text-[8px]">Source evidence</p><div className="mt-3 space-y-2">{result.evidence.map((item) => <article id={`evidence-${item.id}`} key={item.id} className="scroll-mt-24 rounded border border-white/[.07] bg-[#0d1113] p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><span className="mono rounded border border-[#a8e2c5]/15 px-1.5 py-1 text-[8px] text-[#a8e2c5]">{item.id}</span><span className="text-[9px] text-[#b0bcba]">{item.sourceLabel}</span></div><span className="mono text-[8px] text-[#677578]">{item.timestamp ?? item.sourceType}{item.lineNumber ? ` · line ${item.lineNumber}` : ""}</span></div><pre className="mono mt-2 overflow-x-auto whitespace-pre-wrap break-words text-[9px] leading-5 text-[#9eadaa]">{item.excerpt}</pre></article>)}</div></Panel>
-    <Panel className="p-4 md:p-5"><p className="eyebrow !text-[8px]">Investigation report</p><h3 className="mt-2 text-[12px] font-semibold">Impact, checks, and follow-up</h3><div className="mt-4 grid gap-4 md:grid-cols-2">{[["Affected services", report.affectedServices], ["Verification checklist", report.verificationChecklist], ["Lessons learned", report.lessonsLearned], ["Preventive recommendations", report.preventiveRecommendations], ["Limitations", report.limitations]].map(([heading, items]) => <div key={String(heading)}><h4 className="text-[9px] font-medium text-[#b7c3bf]">{heading}</h4><ul className="mt-1.5 list-disc space-y-1 pl-4 text-[9px] leading-4 text-[#818f92]">{(items as string[]).length ? (items as string[]).map((item) => <li key={item}>{item}</li>) : <li>None recorded.</li>}</ul></div>)}</div></Panel>
+const agentLabel: Record<string, string> = {
+  intake: "Intake",
+  severity: "Severity",
+  diagnostics: "Diagnostics",
+  knowledge: "Runbook retrieval",
+  resolution: "Resolution plan",
+  reviewer: "Independent reviewer",
+  report: "Report",
+};
+
+function Label({ children }: { children: ReactNode }) {
+  return <p className="eyebrow !text-[11px]">{children}</p>;
+}
+
+function EvidenceChip({ id, tone = "support" }: { id: string; tone?: "support" | "contradict" | "flag" }) {
+  const color = tone === "contradict"
+    ? "border-[#ee817a]/30 text-[#f0b0ab] hover:bg-[#ee817a]/10"
+    : tone === "flag"
+      ? "border-[#e5b56e]/35 text-[#e9c48c] hover:bg-[#e5b56e]/10"
+      : "border-[#a8e2c5]/25 text-[#b6e4cc] hover:bg-[#a8e2c5]/10";
+  return <a href={`#evidence-${id}`} className={`mono inline-flex min-h-7 items-center rounded border px-2 text-[11px] transition-colors ${color}`}>{id}</a>;
+}
+
+function RefRow({ label, ids, tone }: { label: string; ids: readonly string[]; tone?: "support" | "contradict" | "flag" }) {
+  if (ids.length === 0) return null;
+  return <div className="mt-3">
+    <p className="text-[12px] text-[#98a5a7]">{label}</p>
+    <div className="mt-1.5 flex flex-wrap gap-1.5">{ids.map((id) => <EvidenceChip key={id} id={id} tone={tone} />)}</div>
   </div>;
+}
+
+function BulletList({ items, tone = "neutral", empty = "None recorded." }: { items: readonly string[]; tone?: "neutral" | "warning"; empty?: string }) {
+  if (items.length === 0) return <p className="mt-1.5 text-[13px] text-[#7f8c8f]">{empty}</p>;
+  return <ul className={`mt-1.5 list-disc space-y-1.5 pl-5 text-[13px] leading-6 ${tone === "warning" ? "text-[#e2c08d]" : "text-[#aab6b5]"}`}>
+    {items.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}
+  </ul>;
+}
+
+function ReviewPanel({ result }: { result: InvestigationResult }) {
+  const review = result.review;
+  const passed = review.status === "PASS";
+  const corrected = result.agentRuns.find((run) => run.attempt > 1 && run.agentId !== "reviewer");
+  const groups: Array<[string, string[], "neutral" | "warning"]> = [
+    ["Safety concerns", review.safetyConcerns, "warning"],
+    ["Unsupported claims", review.unsupportedClaims, "warning"],
+    ["Contradictions", review.contradictions, "warning"],
+    ["Required corrections", review.requiredCorrections, "warning"],
+    ["Approved findings", review.approvedFindings, "neutral"],
+  ];
+  return <Panel className="p-5 md:p-6">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <Label>Independent review</Label>
+        <h3 className="mt-2 text-[18px] font-semibold text-[#e7eeeb]">{passed ? "Passed review" : review.status === "BLOCKED" ? "Blocked by the reviewer" : "Needs human review"}</h3>
+      </div>
+      <span className={`mono rounded border px-2.5 py-1 text-[12px] ${passed ? "border-[#a8e2c5]/25 text-[#b6e4cc]" : "border-[#e5b56e]/30 text-[#e2c08d]"}`}>{review.status}</span>
+    </div>
+    <p className="mt-3 text-[14px] leading-6 text-[#b3bfbd]">{review.confidenceAssessment}</p>
+    {corrected && <div className="mt-4 rounded-md border border-[#e5b56e]/20 bg-[#e5b56e]/[.05] p-3 text-[13px] leading-6 text-[#dcc193]">
+      <strong className="font-semibold">Correction trail:</strong> the first review asked for a correction, so the {agentLabel[corrected.agentId]?.toLowerCase() ?? corrected.agentId} agent ran again (attempt {corrected.attempt}) and a second review checked the result.
+    </div>}
+    <div className="mt-4 grid gap-x-6 gap-y-4 md:grid-cols-2">
+      {groups.filter(([, items]) => items.length > 0).map(([heading, items, tone]) => <div key={heading}>
+        <h4 className="text-[13px] font-medium text-[#cdd7d3]">{heading}</h4>
+        <BulletList items={items} tone={tone} />
+      </div>)}
+    </div>
+    <RefRow label="Evidence the reviewer checked" ids={review.evidenceRefs} />
+  </Panel>;
+}
+
+function HypothesesPanel({ result }: { result: InvestigationResult }) {
+  return <Panel className="p-5 md:p-6">
+    <Label>Diagnostic hypotheses</Label>
+    <p className="mt-2 text-[13px] text-[#98a5a7]">Ranked explanations. None is a confirmed cause unless the evidence proves it.</p>
+    <div className="mt-4 space-y-5">
+      {result.diagnostics.hypotheses.map((hypothesis, index) => <article key={`${hypothesis.title}-${index}`} className="border-t border-white/[.07] pt-4 first:border-0 first:pt-0">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <h3 className="text-[15px] font-medium text-[#e2eae7]">{index + 1}. {hypothesis.title}</h3>
+          <span className="mono shrink-0 rounded border border-[#e5b56e]/25 px-2 py-0.5 text-[12px] text-[#e2c08d]">{Math.round(hypothesis.confidence * 100)}% · hypothesis</span>
+        </div>
+        <p className="mt-2 text-[14px] leading-6 text-[#aab6b5]">{hypothesis.explanation}</p>
+        <RefRow label="Supporting evidence" ids={hypothesis.supportingEvidenceRefs} />
+        <RefRow label="Contradicting evidence" ids={hypothesis.contradictingEvidenceRefs} tone="contradict" />
+        {hypothesis.supportingEvidenceRefs.length === 0 && <p className="mt-3 text-[13px] text-[#e2c08d]">No log line supports this hypothesis yet.</p>}
+        {hypothesis.additionalChecks.length > 0 && <div className="mt-3"><p className="text-[12px] text-[#98a5a7]">Checks to run next</p><BulletList items={hypothesis.additionalChecks} /></div>}
+      </article>)}
+    </div>
+    {result.diagnostics.uncertainty.length > 0 && <div className="mt-5 border-t border-white/[.07] pt-4"><p className="text-[12px] text-[#98a5a7]">Uncertainty</p><BulletList items={result.diagnostics.uncertainty} /></div>}
+  </Panel>;
+}
+
+function TimelinePanel({ result }: { result: InvestigationResult }) {
+  const timeline = result.report.timeline.length ? result.report.timeline : result.intake.timeline;
+  return <Panel className="p-5 md:p-6">
+    <Label>Timeline</Label>
+    {timeline.length === 0 ? <p className="mt-3 text-[13px] text-[#7f8c8f]">No timestamped observations were found in the submitted evidence.</p> : <ol className="mt-4 space-y-3 border-l border-white/[.1] pl-4">
+      {timeline.map((entry, index) => <li key={`${entry.timestamp ?? "none"}-${index}`} className="relative">
+        <span className="absolute -left-[21px] top-2 size-2 rounded-full bg-[#a8e2c5]/70" aria-hidden="true" />
+        <p className="mono text-[12px] text-[#98a5a7]">{entry.timestamp ?? "Time not supplied"}</p>
+        <p className="mt-0.5 break-words text-[13px] leading-6 text-[#c2ccc9]">{entry.observation}</p>
+        {entry.evidenceRefs.length > 0 && <div className="mt-1 flex flex-wrap gap-1.5">{entry.evidenceRefs.map((id) => <EvidenceChip key={id} id={id} />)}</div>}
+      </li>)}
+    </ol>}
+  </Panel>;
+}
+
+function PlanPanel({ result }: { result: InvestigationResult }) {
+  return <Panel className="p-5 md:p-6">
+    <Label>Proposed plan</Label>
+    <p className="mt-2 text-[13px] text-[#98a5a7]">{result.resolution.executionNotice}</p>
+    {result.resolution.actions.length === 0 && <p className="mt-4 text-[13px] text-[#7f8c8f]">No action was proposed.</p>}
+    <div className="mt-4 space-y-5">
+      {result.resolution.actions.map((action, index) => <article key={`${action.title}-${index}`} className="border-t border-white/[.07] pt-4 first:border-0 first:pt-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-[15px] font-medium text-[#e2eae7]">{action.title}</h3>
+          <span className="mono rounded border border-white/[.12] px-2 py-0.5 text-[12px] uppercase text-[#c7d1cd]">{action.priority} · {action.risk} risk</span>
+        </div>
+        <p className="mt-2 text-[14px] leading-6 text-[#aab6b5]">{action.explanation}</p>
+        {action.prerequisites.length > 0 && <div className="mt-3"><p className="text-[12px] text-[#98a5a7]">Before you start</p><BulletList items={action.prerequisites} /></div>}
+        <p className="mt-3 text-[12px] text-[#98a5a7]">Procedure</p>
+        <ol className="mt-1.5 list-decimal space-y-1.5 pl-5 text-[13px] leading-6 text-[#aab6b5]">{action.procedure.map((step) => <li key={step}>{step}</li>)}</ol>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-md bg-white/[.03] p-3"><p className="text-[12px] font-medium text-[#cdd7d3]">How to verify</p><BulletList items={action.verification} /></div>
+          <div className="rounded-md bg-white/[.03] p-3"><p className="text-[12px] font-medium text-[#cdd7d3]">How to roll back</p><BulletList items={action.rollback} /></div>
+        </div>
+        <RefRow label="Based on" ids={action.evidenceRefs} />
+      </article>)}
+    </div>
+  </Panel>;
+}
+
+function EvidencePanel({ result }: { result: InvestigationResult }) {
+  const flags = useMemo(() => new Map((result.guardrails?.instructionLikeEvidence ?? []).map((flag) => [flag.evidenceId, flag.signals])), [result]);
+  const cited = useMemo(() => new Set(collectEvidenceReferences({
+    intake: result.intake,
+    severity: result.severity,
+    diagnostics: result.diagnostics,
+    knowledge: result.knowledge,
+    resolution: result.resolution,
+    review: result.review,
+    report: result.report,
+    guardrails: result.guardrails,
+  })), [result]);
+  const [showAll, setShowAll] = useState(false);
+  const citedItems = result.evidence.filter((item) => cited.has(item.id));
+  const visible = showAll || citedItems.length === 0 ? result.evidence : citedItems;
+
+  return <Panel className="p-5 md:p-6">
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <Label>Source evidence</Label>
+        <p className="mt-2 text-[13px] text-[#98a5a7]">{citedItems.length} of {result.evidence.length} items are cited. Every citation was checked against this list.</p>
+      </div>
+      {citedItems.length > 0 && citedItems.length < result.evidence.length && <button type="button" onClick={() => setShowAll((value) => !value)} className="button-secondary !min-h-9 !px-3 !text-[13px]" aria-pressed={showAll}>
+        {showAll ? "Show cited only" : `Show all ${result.evidence.length}`}
+      </button>}
+    </div>
+    <div className="mt-4 space-y-2">
+      {visible.map((item) => {
+        const signals = flags.get(item.id);
+        return <article id={`evidence-${item.id}`} key={item.id} className={`scroll-mt-24 rounded-md border bg-[#0d1113] p-3.5 transition-colors target:border-[#a8e2c5]/60 target:bg-[#a8e2c5]/[.06] ${signals ? "border-[#e5b56e]/35" : "border-white/[.08]"}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="mono rounded border border-[#a8e2c5]/25 px-2 py-0.5 text-[12px] text-[#b6e4cc]">{item.id}</span>
+              <span className="text-[13px] text-[#c2ccc9]">{item.sourceLabel}</span>
+              {!cited.has(item.id) && <span className="text-[12px] text-[#7f8c8f]">not cited</span>}
+            </div>
+            <span className="mono text-[12px] text-[#8a9799]">{item.timestamp ?? item.sourceType}{item.lineNumber ? ` · line ${item.lineNumber}` : ""}</span>
+          </div>
+          {signals && <p className="mt-2 flex items-start gap-1.5 text-[12px] leading-5 text-[#e2c08d]"><ShieldAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />Instruction-like text ({signals.join("; ")}). Treated as data and not followed.</p>}
+          <pre className="mono mt-2 overflow-x-auto whitespace-pre-wrap break-words text-[12px] leading-5 text-[#b0bdbb]">{item.excerpt}</pre>
+        </article>;
+      })}
+    </div>
+  </Panel>;
+}
+
+function ReportDetails({ result }: { result: InvestigationResult }) {
+  const report = result.report;
+  const sections: Array<[string, string[]]> = [
+    ["Affected services", report.affectedServices],
+    ["Verification checklist", report.verificationChecklist],
+    ["Rollback plan", report.rollbackPlan],
+    ["Lessons learned", report.lessonsLearned],
+    ["Preventive recommendations", report.preventiveRecommendations],
+    ["Limitations", report.limitations],
+  ];
+  return <Panel className="p-5 md:p-6">
+    <Label>Investigation report</Label>
+    <h3 className="mt-2 text-[16px] font-semibold text-[#e2eae7]">Impact, checks, and follow-up</h3>
+    <div className="mt-4 grid gap-x-6 gap-y-5 md:grid-cols-2">
+      {sections.map(([heading, items]) => <div key={heading}><h4 className="text-[13px] font-medium text-[#cdd7d3]">{heading}</h4><BulletList items={items} /></div>)}
+    </div>
+  </Panel>;
+}
+
+function AgentRunsPanel({ result }: { result: InvestigationResult }) {
+  return <Panel className="p-5 md:p-6">
+    <Label>Agent runs</Label>
+    <p className="mt-2 text-[13px] text-[#98a5a7]">In the order they finished. A second attempt means the reviewer asked for a correction.</p>
+    <ol className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {result.agentRuns.map((run) => <li key={run.runId} className="rounded-md border border-white/[.08] bg-[#0c1012] p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[13px] font-medium text-[#d3dcd8]">{agentLabel[run.agentId] ?? run.agentId}</span>
+          <span className={`text-[12px] ${run.status === "completed" ? "text-[#b6e4cc]" : "text-[#f0b0ab]"}`}>{run.status}</span>
+        </div>
+        <p className="mono mt-1.5 text-[12px] text-[#8a9799]">attempt {run.attempt} · {run.durationMs} ms · {run.mode === "demo" ? "demo rules" : "model"}</p>
+        {(run.outputRepairs || run.usage?.totalTokens) ? <p className="mono mt-1 text-[12px] text-[#8a9799]">{run.outputRepairs ? `${run.outputRepairs} output repair · ` : ""}{run.usage?.totalTokens ? `${run.usage.totalTokens} tokens` : ""}</p> : null}
+      </li>)}
+    </ol>
+    <p className="mt-4 flex items-center gap-1.5 text-[12px] text-[#8a9799]"><FileText size={14} aria-hidden="true" />Secrets redacted from the input: {result.redactionsApplied}</p>
+  </Panel>;
 }
 
 function IncidentDetailContent() {
@@ -80,17 +282,32 @@ function IncidentDetailContent() {
   };
 
   const result = record?.result;
+  const flags = result?.guardrails?.instructionLikeEvidence ?? [];
+  const approved = record?.planStatus === "approved" || Boolean(record?.planApprovedAt);
   return <>
-    <Link href="/app/history" className="mb-5 inline-flex items-center gap-1.5 text-[10px] text-[#859294] hover:text-[#d0dad6]"><ArrowLeft size={12} /> Incident history</Link>
+    <Link href="/app/history" className="mb-5 inline-flex min-h-10 items-center gap-1.5 rounded px-1 text-[13px] text-[#a5b0b2] hover:text-[#edf2f1]"><ArrowLeft size={15} aria-hidden="true" /> Incident history</Link>
     {loading ? <Notice>Loading investigation record…</Notice> : error ? <Notice tone="error">{error} <Link href="/auth/sign-in" className="ml-1 underline">Sign in if this is a workspace record.</Link></Notice> : record ? <>
-      <PageHeading eyebrow={`Incident / ${record.id.slice(0, 12)}`} title={record.title} description={`${record.service || "Service not supplied"} · ${record.environment} · Updated ${new Date(record.updatedAt).toLocaleString()}`} action={<div className="flex gap-2"><ModeTag mode={record.mode} /><button onClick={download} disabled={!result} className="button-secondary !min-h-9 !px-3 !text-[10px]"><Download size={13} /> Export report</button></div>} />
-      {!result ? <Notice tone={record.status === "failed" ? "error" : "warning"}>{record.failureMessage ?? (record.status === "running" ? "Investigation is still running." : "This record has no report to display.")}</Notice> : <>
-        {record.mode === "demo" && <div className="mb-4"><Notice tone="warning">DETERMINISTIC DEMO OUTPUT. These findings are generated by simple rules, not an AI model. Do not use synthetic output to change a live system.</Notice></div>}
-        <div className="mb-4 grid gap-3 sm:grid-cols-3"><Panel className="p-3"><p className="eyebrow !text-[8px]">Severity</p><p className="mono mt-2 text-[17px] text-[#e9eeeb]">{result.severity.severity}</p><p className="mt-1 text-[9px] text-[#7c898c]">Confidence {Math.round(result.severity.confidence * 100)}%</p></Panel><Panel className="p-3"><p className="eyebrow !text-[8px]">Evidence items</p><p className="mono mt-2 text-[17px] text-[#e9eeeb]">{result.evidence.length}</p><p className="mt-1 text-[9px] text-[#7c898c]">Citations validated against source text</p></Panel><Panel className="p-3"><p className="eyebrow !text-[8px]">Reviewer</p><p className="mono mt-2 text-[17px] text-[#e9eeeb]">{result.review.status}</p><p className="mt-1 text-[9px] text-[#7c898c]">{result.correctionAttempts} bounded correction attempt(s)</p></Panel></div>
-        <ResultSections result={result} />
-        <Panel className="mt-5 p-4 md:p-5"><div className="flex items-start gap-3"><ShieldCheck size={15} className="mt-0.5 text-[#e5b56e]" /><div><h3 className="text-[11px] font-semibold text-[#dce5e1]">Human decision required</h3><p className="mt-1 text-[9px] leading-4 text-[#849194]">Approval records your review of this plan. It does not execute commands, call infrastructure APIs, or certify that the proposed steps are safe for your live system.</p></div></div><div className="mt-3 flex flex-wrap gap-2"><button disabled={record.planStatus === "approved" || Boolean(record.planApprovedAt)} onClick={() => void recordDecision("approve")} className="button-primary !min-h-9 !text-[10px] disabled:cursor-not-allowed disabled:opacity-50"><Check size={13} /> {record.planStatus === "approved" || record.planApprovedAt ? "Approval recorded" : "Record approval"}</button><button disabled={record.planStatus === "approved" || record.planStatus === "rejected"} onClick={() => void recordDecision("reject")} className="button-secondary !min-h-9 !text-[10px] disabled:cursor-not-allowed disabled:opacity-50">{record.planStatus === "rejected" ? "Plan declined" : "Decline plan"}</button><span aria-live="polite" className="self-center text-[9px] text-[#90a09d]">{decision || (record.planStatus === "rejected" ? "Plan declined. No remediation was executed." : "")}</span></div></Panel>
-        <Panel className="mt-5 p-4"><p className="eyebrow !text-[8px]">Agent runs</p><div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{result.agentRuns.map((run) => <div key={run.runId} className="rounded border border-white/[.07] bg-[#0c1012] p-2.5"><div className="flex items-center justify-between gap-2"><span className="text-[9px] font-medium capitalize text-[#bdc9c5]">{run.agentId}</span><span className={`size-1.5 rounded-full ${run.status === "completed" ? "bg-[#a8e2c5]" : "bg-[#ee817a]"}`} /></div><p className="mono mt-1 text-[8px] text-[#6d7b7d]">attempt {run.attempt} · {run.durationMs}ms · {run.mode}</p></div>)}</div><p className="mt-3 text-[8px] text-[#667477]"><FileText className="mr-1 inline" size={10} />Input redactions applied: {result.redactionsApplied}</p></Panel>
-      </>}
+      <PageHeading eyebrow={`Incident / ${record.id.slice(0, 12)}`} title={record.title} description={`${record.service || "Service not supplied"} · ${record.environment} · Updated ${new Date(record.updatedAt).toLocaleString()}`} action={<div className="flex flex-wrap items-center gap-2"><ModeTag mode={record.mode} /><button onClick={download} disabled={!result} className="button-secondary !min-h-10 !px-3 !text-[13px]"><Download size={15} aria-hidden="true" /> Export report</button></div>} />
+      {!result ? <Notice tone={record.status === "failed" ? "error" : "warning"}>{record.failureMessage ?? (record.status === "running" ? "Investigation is still running." : "This record has no report to display.")}</Notice> : <div className="space-y-5">
+        {record.mode === "demo" && <Notice tone="warning">DETERMINISTIC DEMO OUTPUT. These findings come from simple rules, not an AI model. Do not use synthetic output to change a live system.</Notice>}
+        {record.persistenceWarning && <Notice tone="warning">{record.persistenceWarning}</Notice>}
+        {flags.length > 0 && <Notice tone="warning"><span className="flex items-start gap-2"><ShieldAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" /><span>Instruction-like text was found in {flags.map((flag) => flag.evidenceId).join(", ")}. SignalDesk treated it as data and did not follow it, so this incident stays with a human reviewer. <span className="ml-1 inline-flex flex-wrap gap-1.5 align-middle">{flags.map((flag) => <EvidenceChip key={flag.evidenceId} id={flag.evidenceId} tone="flag" />)}</span></span></span></Notice>}
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Panel className="p-4"><Label>Severity</Label><p className="mono mt-2 text-[24px] text-[#e9eeeb]">{result.severity.severity}</p><p className="mt-1 text-[13px] text-[#98a5a7]">Confidence {Math.round(result.severity.confidence * 100)}%</p></Panel>
+          <Panel className="p-4"><Label>Reviewer</Label><p className="mono mt-2 text-[24px] text-[#e9eeeb]">{result.review.status.replaceAll("_", " ")}</p><p className="mt-1 text-[13px] text-[#98a5a7]">{result.correctionAttempts} correction round{result.correctionAttempts === 1 ? "" : "s"}</p></Panel>
+          <Panel className="p-4"><Label>Outcome</Label><p className="mt-2 text-[18px] font-medium text-[#e9eeeb]">{result.status === "complete" ? "Ready for your decision" : "Needs human review"}</p><p className="mt-1 text-[13px] text-[#98a5a7]">{result.evidence.length} evidence items checked</p></Panel>
+        </div>
+
+        <Panel className="p-5 md:p-6"><Label>Executive summary</Label><p className="mt-3 text-[15px] leading-7 text-[#d0dad6]">{result.report.executiveSummary}</p><p className="mt-4 border-t border-white/[.07] pt-3 text-[13px] leading-6 text-[#a3afae]">{result.report.severityAssessment}</p></Panel>
+        <ReviewPanel result={result} />
+        <div className="grid gap-5 lg:grid-cols-2"><HypothesesPanel result={result} /><TimelinePanel result={result} /></div>
+        <PlanPanel result={result} />
+        <Panel className="p-5 md:p-6"><div className="flex items-start gap-3"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-[#e5b56e]" aria-hidden="true" /><div><h3 className="text-[15px] font-semibold text-[#dce5e1]">Human decision required</h3><p className="mt-1 text-[13px] leading-6 text-[#a3afae]">Approval records your review of this plan. It does not execute commands, call infrastructure APIs, or certify that the proposed steps are safe for your live system.</p></div></div><div className="mt-4 flex flex-wrap gap-2"><button disabled={approved} onClick={() => void recordDecision("approve")} className="button-primary !min-h-10 !text-[13px] disabled:cursor-not-allowed disabled:opacity-50"><Check size={15} aria-hidden="true" /> {approved ? "Approval recorded" : "Record approval"}</button><button disabled={record.planStatus === "approved" || record.planStatus === "rejected"} onClick={() => void recordDecision("reject")} className="button-secondary !min-h-10 !text-[13px] disabled:cursor-not-allowed disabled:opacity-50">{record.planStatus === "rejected" ? "Plan declined" : "Decline plan"}</button><span aria-live="polite" className="self-center text-[13px] text-[#a3afae]">{decision || (record.planStatus === "rejected" ? "Plan declined. No remediation was executed." : "")}</span></div></Panel>
+        <EvidencePanel result={result} />
+        <ReportDetails result={result} />
+        <AgentRunsPanel result={result} />
+      </div>}
     </> : null}
   </>;
 }
